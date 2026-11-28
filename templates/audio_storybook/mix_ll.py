@@ -16,8 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 N = ns(T.DUR)
 TARGET_LUFS = -14.0               # platform playback level (YouTube / TikTok / Reels ~ -14), 2026-11-21; was -15
-MUSIC_TARGET = {"hook": -6.5, "sea": -7.0, "kyoto": -7.0, "hall": -7.5, "lucky": -7.0, "fuss": -7.5, "gifts": -6.5,
-                "night": -7.0, "end": -6.5}   # was -9..-10.5 (measured 8.6 dB under in gaps: too thin)
+MUSIC_TARGET = {"hook": -9.5, "sea": -10.0, "kyoto": -10.0, "hall": -10.5, "lucky": -10.0, "fuss": -10.5, "gifts": -9.5,
+                "night": -10.0, "end": -9.5}   # 2026-11-28: -3 dB (taipei user: "music a bit too loud" at -6.5..-7.5)
 HARD = [T.FLASH]   # level switches that sit in silence or on a hit: no smoothing
 # music drop-outs (s): the beat of near-silence right before the main reveal / a punchline (SKILL.md step 8)
 DROPS = []          # e.g. [(T.REVEAL - 0.45, T.REVEAL - 0.02)]

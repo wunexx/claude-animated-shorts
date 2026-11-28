@@ -26,7 +26,9 @@ crest on the chest, colour) - `build`: `adult` | `stout` | `kid` - `head` (head-
 - **Rule:** in a robed culture give every main character a `dress`; trousers on stick legs read "spindly" next to robes.
 
 ## Hats (`hat`)
-`hair` (short hair cap, colour `hair`) - `cap` (peaked cap, colour `cap`) - `braids` - `hairband` - `longhair` -
+`hair` (short hair cap, colour `hair`) - `cap` (peaked cap, colour `cap`) - `braids` - `hairband` - `longhair` (2026-11-28:
+the long back layer is drawn BEFORE the arms + torso, so the torso covers it; only the fringe/top goes over the head; a back
+view still lays it over the back. Never draw long hair after the body: the user caught it over every woman's torso) -
 `bonnet` - `tophat` (felt colour = `cap`, default near-black #2e2a36: give a hero a lighter cap colour, a black top hat is a big dark blob in close-ups; Lighthouse 2026-11-26) - `sombrero` - `chef` - `shako` / `shako_tall` (soldiers) - `topknot` (Japanese chonmage) -
 `jhair` (hair tied up in a bun + comb in `cap`) - `kabuto` (samurai helmet, gold crescent, neck guard; bowl colour
 `cap`) - `kasa` (wide conical straw hat; paint it dark via `cap` for an ashigaru jingasa) - `cavalier` (1620s wide-brim felt hat
@@ -88,6 +90,14 @@ deg) - `headTilt` (deg) - `wave` (0..1: right arm raised and waving; also "reach
 - `"hold"` (both hands together in front of the chest, ~1.1 m up at scale 1: put the held object as its own fx card
   at [x, 1.1, z + 0.12]; a dish, flask, journal, syringe. Penicillin 2026-11-19). An object held HIGH: `wave: 1` + the card
   ~0.32 m right of the body at y ~1.64 (the lift pose hides the arms behind the head)
+- `"phone"` (2026-11-28, Taipei user fix: taking a photo = both forearms bent UP, both hands on the phone at the chin,
+  elbows out past the torso; the phone is drawn in the hands, NO separate fx card; a back view hides it behind the head)
+  and `"selfie"` (right hand raised high beside the head holding the phone). Never `"hold"` + a floating phone card:
+  the user saw "hands down at the sides, phone floating on the torso".
+  The phone pose FOLLOWS THE FACING (2026-11-28 2nd review): front (yaw < 15) = the chin pose above; 3/4 -> side
+  (blend 15..65 deg) = both arms reach forward, the phone is held out in front of the face, narrowing to its edge, near
+  hand over it, far fingertips at its far edge; back view (> 105) = only the elbows show. Never a frontal torso pose
+  under a profile head.
 - `wave: 0` used to raise the arm (bodyFront checks `wave !== undefined`); the core `front()` now drops `wave: 0`.
 - `["whip", k]` (riding whip / crop with a curling lash, k 0 raised .. 1 swung; Napoleon 2026-11-20)
 - `["axe", k]` (big woodcutter axe, k 0 raised .. 1 swung; rest at ~0.3 so the blade clears a crown), `"drumstick"` (hand raised
@@ -137,3 +147,7 @@ heat shimmer, star pair + orbit, window with two suns, storm cloud. `llorona_cas
 `line(pts, fill, w, ink)`, `arc(cx, cy, rx, ry, a0, a1, w, col)`, `dot(x, y, r, col)`, `band(pts, fill, w, rim, cap)`,
 `clip(pts, fn)`, `shadedFill(pts, base, shadow, light, R)`, `gradFill(...)`, `inkRing(pts, w, thick)`; raw canvas `p.g`.
 Ink colour `INK` (#241726); colour helpers `mix(a, b, t)`, `mul(c, [r, g, b])`, `shade(c, k)`.
+
+## Shading (2026-11-27)
+Crisp cel shading, not gradients: `CEL = true` in toon.ts. Any filled part drawn with `p.shadedFill(pts, base, mul(base, SH_*), light, R)` (round) or `p.gradFill(...)` (long/flat) gets one clean shadow shape on the far side from `light`. Use those two for every new hat, hair or prop; a plain `p.poly` fill stays unshaded.
+In 3D the card shader (`cardshade.ts`) adds NO soft gradient when CEL is on (GRAD_K / GRAD_KB = 0; checked on the chicago short 2026-11-27: the soft ramp over the crisp crescent smudged warm-lit faces). Sitting cards: keep them ~0.1 m in front of the seat cushion, or the cushion cuts a hard edge through the torso.

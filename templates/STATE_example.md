@@ -5,12 +5,13 @@ Every phase reads this first and rewrites it last. Keep it under ~80 lines: deci
 <the user's idea, verbatim, + any source they gave>
 
 ## Phase status
-- [x] A Story + voice   (steps 1-3b)  2026-11-26
-- [ ] B Build           (steps 4-7)
+- [ ] A Story + voice   (steps 1-3b)
+- [ ] B1 World          (steps 4, 5, 7: places)
+- [ ] B2 Cast + camera  (steps 4-4c, 6)
 - [ ] C Look            (step 9)
 - [ ] D Sound + finish  (steps 8, 10-13)
 
-## Decisions so far (one line each)
+## Decisions so far (one line each; EXAMPLE lines from lighthouse: replace them)
 - hook pattern 1: "<hook line>" (retention_stats --hook PASS, 4.3 w/s)
 - payoff line starts "<first words>" at 74 %
 - places: lamp room (interior), gallery (night) -> library parts: wall_dressing, sea

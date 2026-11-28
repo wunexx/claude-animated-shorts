@@ -8,10 +8,13 @@
 // (lighting.md 9.1 note: golden ~[1, .88, .76], day ~[1, .97, .96] for peach skin).
 import * as THREE from "three";
 import { LFB, CHAR } from "./shade";
+import { CEL } from "./toon";
 
-export const GRAD_K = 5.5;   // head: preset charGrad x5.5, capped at .4 linear: ~14 % on screen after the grade /
+// CEL (toon.ts) = the drawing carries ONE crisp shadow shape: the shader adds NO soft side gradient on top (phase C
+// chicago 2026-11-27: the soft ramp over the crisp crescent read as a smudge on trench faces). Soft look: 5.5 / 1.6.
+export const GRAD_K = CEL ? 0 : 5.5;   // head: preset charGrad x5.5, capped at .4 linear: ~14 % on screen after the grade /
                              // tone-map highlight roll-off (faces sit at ~.96 there; review round 2)
-export const GRAD_KB = 1.6;  // torso: preset bodyGrad x1.6 -> ~10-15 % form shade on screen (review round 3)
+export const GRAD_KB = CEL ? 0 : 1.6;  // torso: preset bodyGrad x1.6 -> ~10-15 % form shade on screen (review round 3)
 export const TINT_K = 0.55;
 
 // Card zones in UV (v = 1 at the top of the 600 x 1000 design card): adult chin at y ~420 -> v .58, head centre

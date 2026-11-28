@@ -25,7 +25,8 @@ const onBrowserLog = (l) => {
   if (l.text.startsWith("[band]")) { BAND.add(l.text.slice(7)); return; }
   if (process.env.DEBUG || l.type === "error" || l.type === "warning") console.log(`[${l.type}]`, l.text.slice(0, 300));
 };
-for (const f of frames.split(",").map(Number)) {
+// frames past the end are skipped (one bad frame used to crash the run and lose the whole band summary; taipei 2026-11-28)
+for (const f of frames.split(",").map(Number).filter((f) => { const ok = f >= 0 && f < composition.durationInFrames; if (!ok) console.log(`skip frame ${f} (>= ${composition.durationInFrames})`); return ok; })) {
   const t0 = Date.now();
   await renderStill({ composition, serveUrl, inputProps, frame: f, output: `${prefix}${f}.jpg`, imageFormat: "jpeg", jpegQuality: 88, scale: Number(scale),
     browserExecutable, chromiumOptions, timeoutInMilliseconds: 180000, onBrowserLog, logLevel: "error" });

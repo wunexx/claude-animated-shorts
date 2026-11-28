@@ -1,6 +1,8 @@
 # The Bridge That Fell for a Song
 
 <!-- Post text for one short (SKILL.md step 12). Copy to out/<name>/POST.md and rewrite every line for the new story.
+     Then write the SAME texts as plain copy-paste text into out/<name>/POST.txt (format: templates/POST_example.txt;
+     no markdown, hashtags included, no notes).
      Rules: English; facts exactly as SCRIPT.md (same numbers, same certainty: "legend says" stays "legend says");
      no clickbait the video does not pay off; never name the style-reference channel; no "comment below" filler.
      Lengths: YouTube title <= 100 chars (aim 40-60, key words first); TikTok/Instagram first line <= 125 chars

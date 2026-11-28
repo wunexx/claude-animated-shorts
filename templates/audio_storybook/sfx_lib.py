@@ -601,3 +601,32 @@ def tear(r, dur=0.45):
 def scurry(r, dur, rate=14.0):
     """tiny claws pattering on wood / stone"""
     return claws(r, dur, rate)
+
+
+# ---------------------------------------------------------------- generators (Chicago, 2026-11-27)
+def _mx(*xs):
+    n = max(len(x) for x in xs)
+    return sum(np.pad(x, (0, n - len(x))) for x in xs)
+
+
+def pea_whistle(r, dur=0.45, f=2900.0):
+    """the foreman's pea whistle: a bright tone with the pea's fast trill"""
+    t = tt(dur)
+    trill = 1 + 0.035 * np.sin(TAU * 32 * t + r.random())
+    ph = np.cumsum(TAU * f * trill / SR)
+    x = (np.sin(ph) + 0.25 * np.sin(2 * ph)) * (0.75 + 0.25 * np.sin(TAU * 32 * t))
+    x += 0.08 * bp(r.standard_normal(len(t)), 2000, 6000)
+    return fades(x, 0.015, 0.06)
+
+
+def jack_turn(r):
+    """a jackscrew given half a turn: iron ratchet clicks + a low wooden groan of the timbers"""
+    x = _mx(G.rattle(0.32, r, 26.0, heavy=True), 0.7 * G.clink(r, 900.0, 0.12))
+    return _mx(x, 0.5 * G.creak(0.5, r, rate0=40, rate1=55, scale=1.3))
+
+
+def clack(r, times):
+    out = np.zeros(ns(max(times) + 0.4))
+    for k, tk in enumerate(times):
+        G._place_mono(out, _mx(0.8 * G.clink(r, 520.0 + 40 * (k % 2), 0.08, 0.6), 0.6 * thumps(r, [0.0], heavy=0.6)), tk)
+    return out

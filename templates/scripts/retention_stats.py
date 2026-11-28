@@ -86,7 +86,7 @@ def hook_text_rows(text):
           "none: the hook hides the outcome AND the why (Penicillin 2 'changed medicine forever' = no reason to stay)"),
          ("hook: no name/year/place opener", "ok" if not re.search(OPENERS, low) else first.split()[0], not re.search(OPENERS, low), "starts on the act or the fact"),
          ("hook: no generic bait", "ok" if not re.search(BAIT, text.lower()) else "bait", not re.search(BAIT, text.lower()), "no 'you won't believe' etc."),
-         ("hook: first sentence length", f"{n} words", 8 <= n <= 16, "8-16 words, one picture"),
+         ("hook: first sentence length", f"{n} words", 8 <= n <= 14, "8-14 words, one picture, <= 3 s spoken (STORY_GUIDE: freeze refs 8-12 w, our hits 13-14)"),
          ("hook: commas in first sentence", f"{first.count(',')}", first.count(",") == 0, "0 (a comma adds a ~0.4 s pause)")]
     if tag:
         ok = bool(re.match(r"^(but why\?|the thing is,|you know,)", tag.lower()))

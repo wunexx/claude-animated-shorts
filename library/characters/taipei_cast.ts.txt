@@ -1,0 +1,55 @@
+// LIBRARY PART: Taipei short cast - tourist(v) (5 modern tourist outfits), MOM (PARENT + long hair), BOY (KID); fx fxMascot(p, body, band) [600x700]; frontOfSeat(cam, anchor, d) (seated card in front of a swing seat, 2026-11-28)
+// (round gold "Damper Baby"-style ball mascot with face, stubby arms/legs; pass red colours for a plush), fxNameSign [700x360] (red board, 2-line text:
+// edit it), pop(t, ts) (pop-in scale), fx(), toward(cam, p, d, y), arcPath(r, a0, a1, t0, t1) (walk on a ring walkway). Append to cast.ts (needs
+// person/front/yawFor/LEAD/FPS from the storybook cast.ts; toon.ts >= 2026-11-28 for the phone prop and long hair behind the torso, PARENT/KID/SKINS from toon.ts). Origin: Taipei (2026-11-28)
+const tourist = (v: number): Outfit => ({
+  jacket: ["#3f8fd8", "#e2563c", "#2fa37a", "#f2b630", "#9b5ac9", "#e87aa6", "#4a5a78"][v % 7],
+  pants: ["#3b3f52", "#2f4a7a", "#5a4a3a", "#3b5b9a"][v % 4], boots: ["#f4f1ea", "#3a2a24", "#2a2a34"][v % 3],
+  hat: (["hair", "cap", "longhair", "hair", "hairband"] as const)[v % 5], hair: ["#3a2820", "#6a4428", "#2c2632"][v % 3],
+  cap: ["#e2453c", "#2f7f7a", "#f2c230", "#3f6fb5"][v % 4], skin: SKINS[1 + (v % 3)],
+});
+const MOM: Outfit = { ...PARENT, skin: SKINS[2], hat: "longhair", hair: "#6a3e26" };
+const BOY: Outfit = { ...KID, skin: SKINS[2] };
+const BALL: V3 = [0, 2.6, 0];
+/** Damper Baby mascot (our own drawing: a round gold ball with a face, stubby arms + legs) on a 600 x 700 canvas */
+const fxMascot = (p: Pen, body = "#f2c230", band = "#d39a1c") => {
+  for (const sx of [-1, 1]) p.ell(300 + sx * 95, 640, 62, 42, body);                 // feet
+  for (const sx of [-1, 1]) p.ell(300 + sx * 228, 370, 46, 70, body, undefined, 0, 360, sx * 30); // arms
+  p.ell(300, 330, 232, 232, body);
+  p.clip([[60, 90], [540, 90], [540, 570], [60, 570]], () => { for (let k = -3; k <= 3; k++) if (k) p.arc(300, 330 + k * 62, 232 * Math.sqrt(1 - (k * 62 / 232) ** 2), 14, 0, 180, 7, band); });
+  p.ell(300, 330, 232, 232, null);
+  for (const sx of [-1, 1]) { p.ell(300 + sx * 78, 300, 52, 64, "#ffffff", 9); p.dot(300 + sx * 72, 312, 30, "#1d1a22"); p.dot(300 + sx * 62, 296, 10, "#ffffff"); p.ell(300 + sx * 140, 380, 34, 20, "#f39a9a", 0); }
+  p.poly([[250, 395], [350, 395], [336, 440], [300, 456], [264, 440]], "#c8343c", 8);
+};
+/** the in-world name board over the mascot (pops on "Damper", reveal plan) on a 700 x 360 canvas */
+const fxNameSign = (p: Pen) => {
+  p.line([[350, 250], [350, 352]], "#8a6a4a", 22);
+  p.poly([[30, 30], [670, 30], [670, 250], [30, 250]], "#c8282e", 12);
+  p.poly([[52, 52], [648, 52], [648, 228], [52, 228]], null, 6);
+  const g = p.g; g.fillStyle = "#fbf0d0"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = `900 86px "Arial Rounded MT Bold", "Arial Black", Arial, sans-serif`; g.fillText("DAMPER", 350, 100); g.fillText("BABIES", 350, 186);
+};
+/** pop-in scale: 0 until 2 f before ts, overshoot to 1.15, settle at 1 over ~10 f (quantised) */
+const pop = (t: number, ts: number) => { const u = (t - (ts - LEAD)) * FPS; if (u < 0) return 0; if (u >= 10) return 1; return Math.round((u < 5 ? 1.15 * (u / 5) : 1.15 - 0.15 * ((u - 5) / 5)) * 8) / 8; };
+const fx = (out: Stage, key: string, cw: number, ch: number, draw: (p: Pen) => void, p: V3, w: number, h: number, o: Partial<FxPlace> = {}) =>
+  out.fx.push({ key, cw, ch, draw, x: p[0], y: p[1], z: p[2], w, h, ...o });
+// 2026-11-28 (user fix): NO floating phone card. A tourist taking a photo uses the toon.ts prop "phone" (both forearms up, phone in
+// the hands at the chin; hidden by the head in a back view) or "selfie" (one hand raised). Never prop "hold" + a phone fx card.
+/** a point d metres from p toward the lens (on the ground plane), at height y */
+const toward = (cam: CamInfo, p: V3, d: number, y: number): V3 => {
+  const dx = cam.pos.x - p[0], dz = cam.pos.z - p[2], n = Math.hypot(dx, dz) || 1;
+  return [p[0] + (dx / n) * d, y, p[2] + (dz / n) * d];
+};
+/** walkway arc (88F, y 0): radius r, angle deg (atan2(x, z)) from a0 to a1 between t0 and t1, standing before / after */
+const arcPath = (r: number, a0: number, a1: number, t0: number, t1: number) => (t: number): V3 => {
+  const a = ((a0 + (a1 - a0) * smooth((t - t0) / (t1 - t0))) * Math.PI) / 180; return [r * Math.sin(a), 0, r * Math.cos(a)];
+};
+/** SEATED CARD ON A SWING / SEAT (2026-11-28, user: the kid's legs went down THROUGH the seat board). Slide the card's
+ *  anchor `d` m toward the lens along the view ray and scale it by (1 - k): identical on screen, but in front of the whole
+ *  board (d > the board's half depth along the view), bottom on the seat top, shins in front of the front edge.
+ *  Use: const s = frontOfSeat(cam, [x, seatTopY - hipH, z], 0.3); person(cam, who, ...s.p, view, fo, so, sc * s.k)
+ *  (taipei cast.ts case 5: anchor = seat + hip offset along the chains, TPE.swing angle; strip the whole arc). */
+const frontOfSeat = (cam: CamInfo, an: V3, d = 0.3) => {
+  const dv: V3 = [cam.pos.x - an[0], cam.pos.y - an[1], cam.pos.z - an[2]], kk = d / Math.hypot(...dv);
+  return { p: [an[0] + dv[0] * kk, an[1] + dv[1] * kk, an[2] + dv[2] * kk] as V3, k: 1 - kk };
+};

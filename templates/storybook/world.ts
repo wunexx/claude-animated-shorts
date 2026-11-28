@@ -399,8 +399,10 @@ const bandCheck = (f: number, id: number, cam: THREE.Camera, st: { places: { key
   for (const p of st.places) {
     const sc = p.scale ?? 1;
     if (sc < 0.3 && p.key.startsWith("F|") === false) continue;
-    const y = scrY(cam, p.x, p.y + 1.44 * sc, p.z);
-    if (y >= b0 && y <= b1) hits.push(`face ${p.key.split("|")[1] ?? p.key} y=${Math.round(y)}`);
+    // the whole head (crown .2 m x scale above the centre, chin .2 below), not only its centre: a face whose centre sat
+    // 80 px above the band still had its chin under the caption text (taipei 2026-11-28, f20/613/663 + storm tourists)
+    const y = scrY(cam, p.x, p.y + 1.44 * sc, p.z), yt = scrY(cam, p.x, p.y + 1.64 * sc, p.z), yb = scrY(cam, p.x, p.y + 1.24 * sc, p.z);
+    if (isFinite(y) && Math.min(yb, b1) > Math.max(yt, b0) + 12) hits.push(`face ${p.key.split("|")[1] ?? p.key} y=${Math.round(yt)}-${Math.round(yb)}`);
   }
   for (const e of st.fx) {
     if (e.soft || e.flat || e.bg) continue;

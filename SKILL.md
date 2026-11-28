@@ -12,7 +12,7 @@ installs, no model caches in ~/.cache, no notes in an agent's own memory folder.
 | folder | what is in it |
 |---|---|
 | **SKILL** = this skill's folder (`$SKILL_DIR`) | the rules, templates, library parts, references (git) **plus `studio/`** (git-ignored): the Remotion project (`package.json`, `node_modules`, `src/`, `public/`), `scripts` (a link to `templates/scripts`), `.venv` (Python), `<name>/voice`, `<name>/audio`, `out/<name>/` work files, and `.cache/` (Remotion bundles, temp files, whisper models, npm / pip caches) |
-| **LIBRARY** = the output folder (`$SHORTS_LIBRARY`, set in `paths.env`, the skill's only machine-specific line) | `<name>/` per finished short: `final.mp4`, `captions.srt`, `SCRIPT.md`, `POST.md`, `thumb_9x16.jpg`, `thumb_3x4.jpg`, `thumb_1x1.jpg`; `.env` with `ELEVENLABS_API_KEY`; channel art; the private reference videos (study only, never publish or upload) |
+| **LIBRARY** = the output folder (`$SHORTS_LIBRARY`, set in `paths.env`, the skill's only machine-specific line) | `<name>/` per finished short: `final.mp4`, `captions.srt`, `SCRIPT.md`, `POST.md`, `POST.txt`, `thumb_9x16.jpg`, `thumb_3x4.jpg`, `thumb_1x1.jpg`; `.env` with `ELEVENLABS_API_KEY`; channel art; the private reference videos (study only, never publish or upload) |
 - **Every shell command of a short starts with** `. "$HOME/.claude/skills/cartoon-3d-short/env.sh" && cd "$STUDIO"`
   (one chained command, because an agent's shell may not keep state between calls). env.sh sets `SKILL_DIR`,
   `STUDIO`, `SHORTS_LIBRARY`, points TMPDIR / TEMP / REMOTION_TMP / HF_HOME / npm / pip caches into
@@ -44,9 +44,9 @@ The style reference is a channel studied privately (`references/`: STYLE_BIBLE.m
 - Never say the channel's name in a voice-over or description.
 
 User rules that apply (details in the step named):
-- Deliver with every video: word-timed captions + `captions.srt` (3b), a 9:16 / 3:4 / 1:1 thumbnail (11), `POST.md` (12).
+- Deliver with every video: word-timed captions + `captions.srt` (3b), a 9:16 / 3:4 / 1:1 thumbnail (11), `POST.md` and the plain copy-paste `POST.txt` (12).
 - Labels LIGHT: <= 2-3 cards, only for what the picture cannot show; prefer in-world signs (4b).
-- Retention first: a curiosity-driven story, not a lesson; every sentence, visual, sound and scene earns its place
+- Retention first: every short is a small DRAMA (user rule 2026-11-28: "people want drama"), never a lesson or an explainer; every sentence, visual, sound and scene earns its place
   (2, 2c, 8, 10; the retention study behind these rules was not kept: the rules below are its result).
 - Deliberate, not rushed: time to hear, see and understand each sentence; full sentences, ONE continuous voice
   performance, one continuous camera per place, a sync table (2-4c; distilled from a pacing study not kept). Atlas 2
@@ -71,8 +71,9 @@ and reasoning all stay in the context until it ends. **Target: one short <= ~25 
 **The conductor** is the conversation the user talks to. It stays small: it never reads templates or code, never views
 an image, never writes code, never waits on a render. It does only this:
 1. Pick `<name>`, `mkdir -p "$STUDIO/<name>"`, write `$STUDIO/<name>/STATE.md` from `templates/STATE_example.md` with the
-   user's idea word for word.
-2. Run the four phases below IN ORDER, each as a fresh sub-agent (general-purpose, the conductor's own model: quality
+   user's idea word for word, or "agent picks the idea" when the user gave none (phase A then finds, scores and
+   researches it with `references/STORY_GUIDE.md`; the name is set after the idea is picked).
+2. Run the five phases below IN ORDER, each as a fresh sub-agent (general-purpose, the conductor's own model: quality
    first), with the phase brief below. Wait for it; read only its <= 150-word reply.
 3. If a phase reports a blocker that needs the user, ask the user; otherwise go straight on (the user does not approve
    scripts). After phase D, tell the user what is in `$SHORTS_LIBRARY/<name>/` and the one-line QA result.
@@ -82,18 +83,71 @@ context.
 
 | phase | SKILL.md steps | needs | leaves behind |
 |---|---|---|---|
-| **A Story + voice** | 1, 2, 2b, 2c, 3, 3b | the idea | SCRIPT.md (sourced facts, hook drafts, script, ledger, reveal plan, sync table drafted from words.json), lines.json, voice.wav, words.json, captions_data.ts + captions.srt |
-| **B Build** | 4, 4b, 4c, 5, 6, 7 | SCRIPT.md, words.json | `src/videos/<name>/` with story / sets / cast / labels, Root.tsx registered, `tsc` clean, band pass `CAPTION BAND: clear` |
-| **C Look** | 9 (incl. Look v3 gate, verifier rounds, motion / 2K close-up / continuity checks) | the build | all fixes applied, a final verifier PASS written in STATE.md |
-| **D Sound + finish** | 8, 10, 11, 12, 13 | the locked picture | mix, final.mp4, QA + retention + look gate on the final, thumbnails, POST.md, delivery into `$SHORTS_LIBRARY/<name>/`, lessons written into this skill |
+| **A Story + voice** | 1, 2, 2b, 2c, 3, 3b + `references/STORY_GUIDE.md` | the idea, or none (A picks it) | SCRIPT.md (idea + script score sheets, sourced facts, hook drafts, script, ledger, reveal plan, sync table drafted from words.json), lines.json, voice.wav, words.json, captions_data.ts + captions.srt |
+| **B1 World** | 4 (copy template, register Root.tsx), 5 (sets, kit, lights), 7 | SCRIPT.md (places + sync table) | `src/videos/<name>/` copied, every place built in `sets.ts` (library parts first), one establishing camera key per place, `tsc` clean, ONE contact sheet of the empty places checked by the phase itself |
+| **B2 Cast + camera** | 4, 4b, 4c, 6 | B1's places, SCRIPT.md sync table, words.json | story.ts shots / cameras / DOF, cast.ts `stage()`, labels, `tsc` clean, band pass `CAPTION BAND: clear` |
+| **C Look** | 9 (incl. Look v3 gate, verifier rounds, motion / 2K close-up / continuity checks) + the **Pre-delivery bug checklist** on stills and strips | the build | all fixes applied, a final verifier PASS written in STATE.md |
+| **D Sound + finish** | 8, 10, 11, 12, 13 + the **Pre-delivery bug checklist** again on the FINAL mp4 | the locked picture | mix, final.mp4, QA + retention + look gate on the final, thumbnails, POST.md + POST.txt, delivery into `$SHORTS_LIBRARY/<name>/`, lessons written into this skill |
 
 **Phase brief** (the conductor sends exactly this, filled in):
 > Phase <X> of the cartoon short `<name>`. Start every command with
 > `. "$HOME/.claude/skills/cartoon-3d-short/env.sh" && cd "$STUDIO"`. Read `$STUDIO/<name>/STATE.md` first. Then read ONLY
 > these parts of `$SKILL_DIR/SKILL.md`: the "Folders" and "Inside a phase" sections and steps <list>, e.g.
-> `awk '/^4\. \*\*/,/^8\. \*\*/' "$SKILL_DIR/SKILL.md"` (and "Gotchas" / "Readability traps" only by grep for your
-> topic). Do the phase completely and carefully: quality over speed. Before you end, rewrite STATE.md (status, decisions,
-> files, open issues, next). Reply in <= 150 words: done or blocked, key numbers, anything the user must decide.
+> `awk '/^4\. \*\*/,/^8\. \*\*/' "$SKILL_DIR/SKILL.md"` (and `references/LESSONS.md` only by grep for your
+> topic). Do the phase completely and carefully: quality over speed. **Budget: about <N> % of the plan** (from the table
+> below); spend it on what a viewer would notice. Before you end, rewrite STATE.md (status, decisions, files, open issues,
+> next) and append `## Workflow notes (phase <X>)`: anything in this workflow that did not work. Reply in <= 150 words:
+> done or blocked, key numbers, anything the user must decide.
+
+**Budgets and lessons from the first phased run (Rjukan, 2026-11-26, Pro plan, 5-hour window):** the whole short took
+~62 % (22 -> 84 %; lighthouse in one conversation took ~80 %). By phase (sub-agent tokens / tool calls / minutes):
+A 137k / 38 / 9; **B 450k / 95 / 42** (~half the total); C 210k / 61 / 16 (after a mid-phase cap); D 141k / 34 / 10.
+The conductor stayed under 100k. Rules that follow:
+- **Check usage first.** Before each phase, read the plan % (a usage tool, if the agent has one), and give the brief a
+  budget: A <= 8 %, B1 <= 8 %, B2 <= 8 %, C <= 8 %, D <= 8 %. If less is left than the remaining phases need, tell the user before
+  you start the next phase. A cap sent in the middle of C halved its cost: put the cap in the brief from the start.
+- **C's default is ONE verifier round** + one self-checked mini-batch. A second round only if its budget is left. D
+  closes what C leaves open (2K face crop, motion strips) on the FINAL in one sheet and ONE verifier: it passed.
+- **B is the cost driver** (2026-11-26 split: one B context peaked at 449k tokens, 56 % of the short's cost, ~2/3 of it
+  re-reading its own code; two fresh halves each carry only their own files).
+- B detail: It wrote a whole new valley set because the library had no terrain. Before naming library
+  parts in a brief, the conductor greps LIBRARY.md headers (cheap); never guess what a set contains (lighthouse has no
+  mountains). Add each new reusable set (rjukan valley + Norwegian houses: `src/videos/rjukan/rjukan_sets.ts`) to
+  the library so the next B does not build it again.
+- `templates/STATE_example.md` shows the FORMAT only: when you copy it, clear the example decisions and tick nothing.
+- The verifier brief must say: stills are single moments (no "show the drawer in every still"), and what the light
+  plan should look like (shade = flat, no shafts), or it flags plan-correct frames.
+- Tool quirks the phases hit (each cost a retry): `retention_stats.py` takes the AUDIO
+  (`<name>/voice/voice.wav --words <name>/voice/words.json --payoff "<first words>"`), not SCRIPT.md; words.json
+  keys are `i, w, s, e`; whisper splits "mid-March" and respells names (merge and fix them in words.json); a hook of 15+
+  words may need tempo ~1.65, not 1.45; `bridge-stills` needs `COMP=<Name>Short`; `rm` of work folders is blocked
+  by the agent safety check (use a new folder per iteration: c1, c2...); `look_stats.py` gives only the average (a
+  per-frame mode is a todo); a camera key whose beat starts before the shot's first frame silently replaces its opening
+  framing.
+- When sources conflict (who had the idea, the exact dates), the script uses the common ground and SCRIPT.md
+  notes the conflict with both sources.
+
+**Second phased run (Chicago, 2026-11-26/27, 5 phases): A ~7 %, B1 ~28 % (37 -> 65 %) against an 8 % budget, B2 ~10 %,
+C ~8 %, D ~5-6 %.** B1 alone cost as much as the other four phases together. Why (B1's own workflow notes): the library
+had no 19th-c. city, so B1 wrote a whole new world in one context: ONE place holding six sync-table rows (hotel with
+lobby, stretching stoop, covered trench with 3 x 31 jackscrews, a second raised shop row over a pit, filler city to the
+lake, rail track) + two more places; it read ~38 KB of SKILL.md it did not need (an awk step range also matched the
+Look-match loop and Gotchas); and it ran 3 render rounds to fix bug classes (wrong-facing quads, puddles reading as
+plates). Every round re-read the ~1000-line module it was writing. Rules that prevent it:
+- **The conductor sizes B1 before it starts.** Count new props/places the library does not cover (grep LIBRARY.md). If
+  the world is new (no library set for the era/place) or one place carries more than ~3 sync-table rows, split B1 into
+  **B1a** (the hero place only) and **B1b** (the other places + filler), each a fresh context with its own 8 % cap.
+- **B1 stops at 2 render rounds** (8 stills each). Anything left goes to STATE.md "Open issues" for C; detail that only
+  shows in one wide shot is the first thing to cut (filler city, far props).
+- **Read steps by line number** (`grep -n "^[0-9]*[a-z]*\. \*\*" SKILL.md` then `sed -n a,bp`): never an awk range
+  whose end pattern also matches the Look-match loop.
+- **A phase over its budget reports at 1.5x** ("at 12 % of 8 %: finish X, defer Y?") instead of running on; the
+  conductor decides. B1 never did, and left D with 17 % of the window.
+- D (Chicago) fitted in ~5-6 %: start the 2K final render in the background FIRST (picture is locked; it took ~3 min),
+  write the sound while it renders, copy the most recent short's `audio/` (not the template) and rewrite only
+  timeline.py / sfx.py cues / music.py build() / mix_ll.py targets.
+- D (Taipei, 2026-11-28): C's verifier leftovers were closed in ONE picture batch before the lock (14-still sheet, a
+  band pass, cast_motion); the sound was written while the band pass and the 2K render ran. The 2K render took ~5 min.
 
 ### Inside a phase (keep each phase's own context small too)
 - **Read ranges, not files.** SKILL.md by step range (awk), templates by `grep -n` + `sed -n a,bp`; library parts by their
@@ -113,8 +167,8 @@ context.
 - **Verifier:** Opus, fresh sub-agent per round, sheets only, <= 200-word verdict, at most 2 rounds + 1 self-checked
   mini-batch (step 9).
 
-## Fast start (read first: keeps a short to ~1/3 of the usage the La Llorona short took)
-- **One short per conversation, in four phase contexts** ("Run a short in phases" above). Never stack a second short
+## Fast start (read first)
+- **One short per conversation, in five phase contexts** ("Run a short in phases" above). Never stack a second short
   onto a long conversation, and never run a whole short in one context (lighthouse: ~80 % of the plan).
 - **Ready project: `$STUDIO` (= `<skill>/studio`)** (Remotion entry `src/index.ts`, `src/Root.tsx`). Do not scaffold or
   `npm install` by hand; if `studio/node_modules` exists, go; if not, run `setup.sh` (it pins these). Working versions: react/react-dom 18.3, @react-three/fiber 8.18,
@@ -169,7 +223,15 @@ context.
 - **Batch the look checks** (see step 9): one full set of stills, one fix batch, one re-check, then the final render.
 
 ## Pipeline
-1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
+1. **Topic and facts.** **The agent picks the idea itself** (user rule 2026-11-28: no ChatGPT story, no pasted
+   draft unless the user gives one). **Read `references/STORY_GUIDE.md` first** and follow its section 1: search
+   15-25 candidates, run the freeze filter, score the best 3-5 (idea score >= 16/20), research the winner. **Every idea must be a drama**: a person with a goal, an opponent, a
+   deadline, and a real fact that decides who wins (STORY_GUIDE 1b); a fact that only explains is not a short. Pick one
+   surprising story with ONE protagonist whose body meets something enormous or impossible (our 17k/13k shorts:
+   one finger vs two tons of glass; a guest inside a rising hotel; place-or-group hooks stayed at 1-2k), with a
+   physical cause and effect (it should be visual), plus a simple everyday analogy that explains it. A true story by
+   default; an "illustrated tale" (nameless invented character acting out a REAL sourced custom or mechanism) only
+   under STORY_GUIDE 1c's rules.
    - Write the facts with their source at the top of `SCRIPT.md`.
    - **Every fact gets a searched source (user rule 2026-11-23).** Search the web for EVERY fact the script, labels,
      thumbnail or POST.md states: names, dates, numbers, quotes, events, causes and the analogy's claim. Never write
@@ -178,9 +240,16 @@ context.
      A fact added later (a rewrite, a new line, a post caption) gets its own search before it is used.
      (Dazzle: "hundreds of ships every month" was written from memory; checked afterwards it held, but the user asked
      for this rule.)
-2. **Script: a curiosity chain** (~3.6 real words/s, 55-70 s; 35-45 s also works; ~200-230 words for 60 s). Format: `templates/SCRIPT_example.md`.
-   The video is a continuous discovery, never a straight explanation. Structure:
-   - **Hook** (ONE sentence, 8-16 words, NO commas, then a ~0.3 s breath; pattern 2 adds "But why?", pattern 4's
+2. **Script: a small drama told as a curiosity chain** (~3.6-3.8 real words/s, 55-70 s; 35-45 s also works; ~220-236 words for 60-64 s). Format: `templates/SCRIPT_example.md`.
+   **Write it with `references/STORY_GUIDE.md` sections 2-6** (hook formulas, beat timings, retention tricks, writing
+   order) and paste its two score sheets into SCRIPT.md: idea >= 16/20 and script >= 22/26 before any voice.
+   **Drama is the default and only format (user rule 2026-11-28).** The video is a story about people, never a
+   straight explanation; the real fact is the engine of the plot and is revealed as the punchline (<= ~20 % of the
+   words teach). Shape (the two references the user froze on, 2026-11-28): a tiny drama, i.e. one person with a want, a doubter or rival, a ticking problem, a twist at
+   55-66 % with the viewer's question said out loud ("Wait, ...?"), then the mechanism or motive as the punchline
+   and a last line that lands the consequence. Structure:
+   - **Hook** (ONE sentence, 8-14 words spoken in <= 3.0 s, NO commas, then a ~0.3 s breath (refs 2026-11-28: 8 and 12
+     words, 2.3 and 3.0 s; our 17k/13k hooks 13-14 words); pattern 2 adds "But why?", pattern 4's
      "The thing is," sentence is beat 2). Text check first: `python scripts/retention_stats.py --hook "<line>"`;
      voice_lines.py refuses a failing hook (`--force-hook` only with the user's OK). Speed is a HARD check: 4.0-4.8 w/s as one
      line (`hook line rate` in voice_lines.py / retention_stats.py; the user found ~3.4 w/s hooks slow on Vasa AND
@@ -188,7 +257,9 @@ context.
      `"rate"` (+36 % gave Penicillin 4.1) BEFORE timing any picture. The line is an intriguing
      situation whose explanation is WITHHELD. The viewer must be able to phrase the question ("why would anyone do
      that?") and the line must not answer it. A concrete picture, not an abstract claim: frame 1 shows the protagonist,
-     face readable, DOING the strange thing, and that composition holds for the whole hook sentence (R2: "He sawed gaps
+     face readable, DOING the strange thing to the key object (refs: mid-hammer-swing on the track; standing at his own
+     grave), and that composition holds for the whole hook sentence (or one continuous camera path that shows each noun
+     as it is said: man -> coffin -> string -> bell) (R2: "He sawed gaps
      into a railroad every 39 feet." = one held shot of him sawing, 3.2 s). Hide the why, never the who.
    - **Hook patterns (user rule 2026-11-22: use ONE of these four; every hook shows a strange act or fact and holds
      back BOTH the reason AND the result):**
@@ -204,6 +275,12 @@ context.
         impossible, then the next sentence starts the story with a pivot word and a funny or human detail, NOT the
         mechanism. "The most important medicine ever found grew in a dish nobody bothered to wash. The thing is, the
         man who owned it was famous for being messy." The pivot sentence is beat 2, not the hook (no rate check on it).
+     **Beat 2 may also open "You see," and explain the WORLD at once** (2026-11-28, both freeze-references at
+     2.5-3.2 s): what the custom or object is, plus the protagonist's stakes ("...and it cost him everything"). That
+     answers the viewer's "what is that?" immediately; the STORY question (what happens to him / why did he) stays
+     closed until the payoff. Never use it to name the mechanism or the twist.
+     **Prefer a person over a place or a group as the hook's subject** (channel 2026-11-28: "A tiny town ... But why?",
+     "The Dutch ...", "Castle builders ..." stayed at 1.1-1.3k; the person-vs-enormous-thing hooks got 17k and 13k).
      **Never in a hook:** the outcome ("...and changed medicine forever", "...and still starved to death", "...and
      won a Nobel Prize", "...saved millions", "...ended the war"), the mechanism or its name, the twist, the payoff
      image, a superlative verdict on history ("changed the world"), or a name/year/place opener. Test: cover the last
@@ -214,12 +291,15 @@ context.
    - **Development:** stakes + an obstacle or a doubter (someone mocks, refuses, forbids, laughs).
    - **Escalation:** 2-3 beats, each bigger, each giving a NEW fact, event or status change.
    - **Climax:** the most surprising event or revelation.
-   - **Payoff:** the explanation / reveal that answers the hook, at 60-90 % of the runtime, aim ~75 %. The 10 refs with
+   - **Payoff:** the explanation / reveal that answers the hook, at 60-90 % of the runtime, aim ~75 %. Two-stage
+     payoffs work best (2026-11-28 refs): the twist at 55-66 % (R-Grave 60 %), the mechanism or motive at 65-91 %,
+     with the last sentence carrying the final consequence or motive (R-Grave 91 %, R-Coaster 100 %). The 10 refs with
      transcripts pivot at 60-89 % (mean 75.5 %, 7 of 10 inside 65-85 %): Brain 60 %, Storm oil 67, Gambling 68,
      Crash 71, Spear 74, Lottery 76, Pink 81, Job 82, Burglar 88, Railroad 89. The pivot is usually "You see," or a
      spoken question ("So how does this keep happening?"). Railroad's early "You see" only sets up the story; its real
      turn is "Rail touching rail.".
-     Show the mechanism working first, name it in one line, one everyday analogy right there ("Ever blown on a bowl of soup?").
+     Show the mechanism working ON THE CHARACTERS first (it saves one, dooms the other), name it in one line, one everyday
+     analogy right there ("Ever blown on a bowl of soup?"), then straight back to the people: <= 2-3 sentences, no lecture.
    - **Information unfold (from a 12-reference study, 2026-11-22; the study file was not kept):** the viewer learns WHAT is
      happening fast and WHY late. Between hook and payoff:
      - **Answer "what" quickly, keep "why" for the end.** By ~10 s the viewer knows who, where and what is at stake;
@@ -296,10 +376,11 @@ context.
      the user had no reason to stay; pattern 1 instead: "He came back from holiday to a mouldy dish and refused to
      throw it away.").
 2b. **Story craft checks** (distilled 2026-11-17 from the user's engagement study; the study file was not kept). The curiosity chain above is the default; these sharpen it:
-   - **Pick the viewer's job first.** Finish "The viewer keeps watching to ___" before writing. Formats: explainer
-     (understand a surprising result: the default), legend (learn a rule, then anticipate it biting), mystery (judge
-     two accounts with fair evidence), underdog (watch someone low gain a chance), anomaly (a normal pattern breaks,
-     find its rule). Pick the one the topic fits; never force a villain, a ghost or a binary choice.
+   - **Pick the viewer's job first.** Finish "The viewer keeps watching to see whether ___ wins / gets away with it /
+     gets caught" before writing. Every short is a drama (user rule 2026-11-28); flavours: rivalry (two people, one
+     fact decides who wins, R-Coaster), scheme (someone's secret plan, revealed by the twist, R-Grave), underdog
+     (someone low gains a chance), doomed plan (we learn the rule, then watch it bite the one who ignored it). The
+     plain explainer is retired. Never force a ghost or a binary choice.
    - **Draft 4 hooks, one per user pattern** (step 2 "Hook patterns": confusing act / + "But why?" / + a stranger
      reason / confusing fact + "The thing is,") and the 10 s after each; for each the spoken line with the exact
      picture change AND what the picture hides. Check each: can the viewer phrase the question? does the line NOT
@@ -555,8 +636,9 @@ context.
    - Every pixel parameter scales with output height / 1920.
 8. **Sound** (copy `templates/audio_storybook/`: timeline.py, sfx.py (cue list only), music.py to rewrite, mix_ll.py targets to adjust; sfx_lib.py, mix.py, sfx_gen.py, instruments.py, dsp.py shared).
    - Event table → synthesized SFX plus an original score ducked under the voice.
-   - **No dead air:** music + SFX in speech gaps ~5-6 dB under the voice (`MUSIC_TARGET` ~-7 LU per section in
-     mix_ll.py; was -10, which measured 8-9 dB under). Check with `retention_stats.py` (step 10).
+   - **No dead air:** music + SFX in speech gaps ~5-6 dB under the voice (`MUSIC_TARGET` ~-10 LU per section in
+     mix_ll.py since 2026-11-28: the user found -7 "a bit too loud" on taipei; keep the voice level, master -14 LUFS /
+     -1 dBTP; never go back above -8). Check with `retention_stats.py` (step 10).
    - **Sound marks the story:** a soft whoosh only on real cuts and big camera flights (not on every composition: Atlas
      2's ~42 whooshes added to the busyness), foley for every noun that gets its own picture
      (clang, splash, tick, creak), a 0.3-0.5 s music drop-out right before the main reveal (`DROPS = [(t0, t1)]` in
@@ -599,6 +681,21 @@ context.
      that shot (`ffmpeg ... select='between(n,a,b)*not(mod(n,k))',tile=8x1`) and check the character's POSITION changes
      against the set, not only the walk cycle: a walk/run cycle at a fixed spot (or a camera locked on the runner) reads
      as running on the spot. Let the camera follow at ~55-70 % of the speed, keep the legs clear of crowds/swarms.
+   - **Numeric cast motion check (Chicago fix 2, 2026-11-27: the user found a stair teleport, a walk through a rail, a
+     senator card stuck in a window and jack bars snapping back after TWO verifier PASSes on single stills):** run
+     `python scripts/cast_motion.py <name> [0.15]` (bundles story.ts + cast.ts with esbuild, runs stage() for every
+     frame in node, ~1-4 min, no render). It lists every on-screen card that moves > thr m in one frame (teleport) and
+     every named card that pops in / out mid-shot while in the frustum. Fix every line or prove it hidden (it does not
+     model occlusion: a hand-over behind a door or a jamb shows as a JUMP; say so in STATE.md). Then render a 720p
+     range (`--frames=a-b`) and view DENSE strips (every 3-6 frames) of each flagged span + every scripted move. Rules
+     it found: a step between treads is a 0.4 s eased move with a small arc, never a k switch; a walk path is
+     waypoints around rails / cheeks with y from the tread under the feet; people who leave a shot walk off (door,
+     window side behind the jamb), never vanish; props driven by a stepped count (jack packing `n`) must not change
+     mid-shot (lock it per shot) or the part snaps back by one step.
+   - **Window staging:** a billboard card in a window tilts and turns toward the lens: its legs poke out through the
+     wall below the sill and its far side cuts into the glass / jamb. Open that sash (glass null), build a small room
+     box behind it (back + side walls, floor, ceiling) and stand the card ~0.75 m inside, facing the lens, feet at the
+     room floor so the sill hides it below the waist.
    - **See-through check:** a character placed BEHIND a card with a cut-out (carriage window, doorway, window frame)
      shows every part that the card does not cover: legs under a coach body, between wheels. Draw such a character as
      a clipped fx bust (bodyFront into a 2x canvas with `g.rect(...); g.clip()` above the hidden line), never a full card.
@@ -655,7 +752,7 @@ context.
     - **Self-check `thumb_check.jpg`** (one image): the title covers no face and not the key object (else `--pos`
       the other way or `--zoom/--focus`), reads in the 110 px-wide copy, nothing important in the shaded UI zones,
       the subject still in the 1:1 crop (cyan lines). One re-run at most; no verifier pass needed for the thumbnail.
-12. **Post text** (`out/<name>/POST.md`, ~1 min, no script needed): copy the format of `templates/POST_example.md`
+12. **Post text** (`out/<name>/POST.md` + `out/<name>/POST.txt`, ~1 min, no script needed): copy the format of `templates/POST_example.md`
     and rewrite every line for the new story.
     - `# <Video name>` (the short's title), then length + files, then one section each for YouTube Shorts (title
       <= 100 chars, aim 40-60, key words first, `#shorts`; 1-3 sentence description), TikTok (caption whose first
@@ -668,11 +765,21 @@ context.
       "legend says". Never name the style-reference channel.
     - Notes: the hook line, "sources: top of SCRIPT.md", and the thumbnail's source frame number (for platforms that
       only let you pick a frame as the cover).
+    - **`out/<name>/POST.txt`: the copy-paste version (user rule 2026-11-28).** Format: `templates/POST_example.txt`.
+      PLAIN TEXT ONLY: no markdown (no `#` headings, `**`, backticks, bullets or links in brackets), UTF-8, one blank
+      line between blocks. One block per platform, each starting with a line in capitals (`YOUTUBE SHORTS`,
+      `TIKTOK`, `INSTAGRAM REELS`), then `Title:` / `Description:` / `Caption:` with the text on the lines below,
+      hashtags INCLUDED in the text (the same words as POST.md, so each block can be copied as is). No notes, no
+      file list, no sources section: those stay in POST.md. An illustrated tale (STORY_GUIDE 1c) is never called
+      "true story" / `#truestory`. Check: `grep -nE '[*]{2}|^#+ ' out/<name>/POST.txt` prints nothing.
 13. **Deliver into the library.** Copy `final.mp4` (the muxed 1440x2560 file), `captions.srt`, `SCRIPT.md`,
-    `POST.md`, `thumb_9x16.jpg`, `thumb_3x4.jpg`, `thumb_1x1.jpg` into `$SHORTS_LIBRARY/<name>/` (exactly these
+    `POST.md`, `POST.txt`, `thumb_9x16.jpg`, `thumb_3x4.jpg`, `thumb_1x1.jpg` into `$SHORTS_LIBRARY/<name>/` (exactly these
     names; the folder name is the short's short id, e.g. `garde`). Then SendUserFile them from there. Write the
-    lessons of the short into this SKILL.md / templates / library (not an agent memory). When the user confirms the
-    short is done, ask before deleting its big work files (`$STUDIO/out/<name>/` renders, `.cache/remotion-tmp`). Upload hint for the user: TikTok and Instagram take the image as the cover ("Edit cover" -> upload);
+    lessons of the short into this SKILL.md / templates / library (not an agent memory). **Last command of every short (user rule 2026-11-28, no asking):** `python scripts/cleanup_short.py <name>`. It
+    deletes the junk that plays no role after delivery: Remotion's throw-away bundle copies (`.cache/remotion-tmp`,
+    ~50 MB each, 8.4 GB by the 4th short), `.cache/tmp` and `out/<name>/` (stills, sheets, proxies, pre-mux render:
+    1-3 GB). It keeps the code, voice and audio so a fix round can re-render, and refuses while a render runs or a
+    deliverable is missing from the library. Run it again after every fix round's re-delivery. Upload hint for the user: TikTok and Instagram take the image as the cover ("Edit cover" -> upload);
     where a platform only lets you pick a frame of the video, choose the thumbnail's source frame.
 
 ## Look v3: bright, saturated, dense, glossy (2026-11-24, from the five reference shorts; in `templates/storybook/`)
@@ -687,6 +794,16 @@ pixel for pixel). Every new short starts from these rules; none of them is optio
   BUILD adult a 134, torso 1.02, legs 0.98), bold dark outline, simple flat outfit blocks with one or two strong
   details. Place them BIG: faces 15-35 % of the frame width in dialogue. They take the light (warm indoors, lavender-
   blue at night: cardshade tint, `CARD_K` night settings in world.ts).
+- **Character shading = crisp cel shading** (user choice 2026-11-27, from the sticker-style references): `toon.ts`
+  `CEL = true` turns every `shadedFill` / `gradFill` into ONE crisp shadow shape on the side away from the light (the
+  part minus a copy of itself moved toward the light, `Pen.celFill`): a lavender crescent on skin (`SH_SKIN`), darker
+  cooler bands on cloth and hats (`SH_CLOTH`, `SH_FELT`); depth `CEL_ROUND` 0.28 x radius, `CEL_FLAT` 0.2 x extent.
+  No soft gradients on characters. `CEL = false` restores the old soft look. New hats / props: shade them with
+  `shadedFill` / `gradFill` so they follow the same rule.
+  **Checked in 3D (chicago 2026-11-27):** crescents read well on day street, warm trench and parlour faces, on the
+  side away from the set sun. One fix: `cardshade.ts` used to add its own soft side gradient (GRAD_K / GRAD_KB) on
+  top of the crisp shape (a smudge on trench faces): under CEL both are now 0 (the shader keeps only tint + cast
+  shadow). Back-of-head views hide the face (hair reads as a mask): face named characters 3/4 to the lens.
 - **World ink ON** (`ink.ts`): #120e16, strength 1.0, 5 -> 2.2 px, creases .55. Judge it on FULL-SIZE stills only.
 - **Surfaces** (`illus.ts`): illustrated textures with ink seams, highlight edges and dense patterns: `planksT,
   blocksT, damaskT, carpetT, tilesT, tuftedT, roseT, bannerT, stripesT`. Large surfaces deep / slightly muted, accents
@@ -729,228 +846,62 @@ pixel for pixel). Every new short starts from these rules; none of them is optio
 - **Characters:** stick limbs ~0.055 head width, ink-dot hands, bean head h/w ~0.93, walk bob 3-7 %, lean 1-7 deg,
   blinks every 0.5-2.3 s (4 f). Golden rim light inner only (never an offset outer copy).
 
-## Look-match loop (how the first look was reached; reuse for any "make it look like X" pass)
-1. **Measure the reference first.** One analysis agent per topic (motion, depth, textures, characters, lighting, outlines, grade), each writing numbers, not adjectives, to `references/reports/<topic>.md`. Shared brief: `compare/CONTEXT.md`. Reports are the source of truth for every agent after.
-2. **Sandboxes, one owner per file.** Copy the project folder to `src/videos/<name>_{cam,world,mat,char,post}` with entries `src/sandboxes/<n>/index.tsx` (same `index.tsx` as main, only the import path changed). Ownership used for the bridge:
-   - cam: story.ts (camera keys, cuts, kicks, DOF table, foreground props)
-   - world: world.ts, lights.ts, shade.ts, grade.ts (sun, sky, fog, river, colour, grade)
-   - mat: paint.ts, build.ts (painted textures, buildings, props)
-   - char: toon.ts, cast.ts, cardshade.ts (character drawing, posing, card lighting, fx cards)
-   - post: ink.ts, Bridge.tsx, lensblur.ts (outline pass, composer, lens blur, bloom)
-   Agents only edit their own files in their own sandbox and render stills with `BRIDGE_ENTRY=src/sandboxes/<n>/index.tsx node scripts/bridge-stills.mjs out/<name>/<n>/x_ <frames> 0.5`.
-3. **Merge** with `python scripts/bridge_merge.py [cam,world,mat,char,post]` (backs main up to `backup/bridge_<time>/`, copies owned files only). Then `npx tsc --noEmit` (filter to the project folder), then **re-sync every sandbox from main** (`cp -f src/videos/<name>/* src/videos/<name>_<n>/`) before the next round.
-4. **Verify** with a fresh Opus max agent: side-by-side sheets (`python scripts/sbs_sheet.py out.jpg --ours a b --ref r1 r2`), score each area out of 10 (colour day / golden, lighting, ink, textures, characters, depth, composition) plus a numbered fix list with frame numbers. Map each fix to the file owner and resume that owner's agent with SendMessage (keeps its context). Bridge scores: round 1 5/3/4/5/4/7/4/6 → round 2 5/4/5/6/4/7/6/6 → round 3 see notes.
-5. Contracts between owners live in exported constants (e.g. `NOINK` layer from ink.ts, `dofAt`/`FOREGROUND` from story.ts, `LIGHTS`/`LOOK` from lights.ts). Changing a contract means telling every owner that reads it.
+## Lessons from earlier shorts -> `references/LESSONS.md`
+Every bug, trap and fix from earlier shorts (Bridge to Taipei) lives in `references/LESSONS.md`, word for word,
+sorted by topic: **Pipeline, renders and scripts** (33), **Voice, words and sound** (9), **Characters and cards** (30), **Camera and framing** (10), **Sets, props, light and weather** (5), **Other** (1),
+plus the look-match process. Never read it whole: `grep -n -i "<topic>" "$SKILL_DIR/references/LESSONS.md"`
+before building a prop, place, pose or camera move of that kind, and when a check fails. The must-run list is the
+next section: "Pre-delivery bug checklist".
 
-## Gotchas
-- `scripts/bridge-stills.mjs` in the ready project renders composition `$COMP` (default `LloronaShort`): set
-  `COMP=<Name>Short` for a new short. `PROPS='{"post":{...}}'` passes A/B toggles; `DEBUG=1` prints every browser log.
-- Sight-line culling removes every house a camera ray passes through, from ANY shot in the same place: a low camera
-  aimed across rooftops empties that street for every other shot too. Aim low cameras at points above the roofs.
-- A see-through card that does not write depth (`soft`) gets the depth of whatever is BEHIND it, so the lens blur
-  smears it like background: a main character (the ghost) must use the depth-writing see-through material
-  (`see: true` in FxPlace / `Fx.see`). `soft` is only for halos, mist, rings and other effects meant to be soft.
-  When a second character stands behind the focused one at the end beat, focus between them with low blur.
-- `<primitive dispose={null}>` overwrites the object's `dispose` with null: guard any cleanup call (`dispose?.()`).
-- Cameras end up inside houses: the sight-line culler in build.ts/world.ts removes anything blocking any camera ray.
-- Ink in the same merged effect pass as DOF gets overwritten. Ink must be its own pass before the blur.
-- Pixel-sized post parameters must scale with resolution: stills are at 0.5, the final at 1.333. R3F clamps dpr to ≥ 1, so `--scale 0.5` stills still render a 1080x1920 buffer.
-- **Disk:** every Remotion bundle copies `public/` into `remotion-webpack-bundle-*` in the temp folder and never deletes
-  it (60+ GB filled a drive during the bridge passes; a render died with ENOSPC). env.sh / bridge-stills.mjs put it in
-  `$STUDIO/.cache/remotion-tmp`, never the system temp. It still fills (~500 folders / 110 GB after 4 bridge rounds):
-  when nothing is rendering, ask the user, then delete its `remotion-webpack-bundle-*` and
-  `puppeteer_dev_chrome_profile-*` folders. `du -sh "$STUDIO/.cache"` shows the size.
-- In JS strings use forward slashes in paths, never backslashes (`\r` becomes a carriage return).
-- `--gl angle` is the GL backend for renders and stills (bridge-stills: env `REMOTION_GL` overrides it). If a machine
-  renders black or fails on it, try `--gl swangle` once and write the result for that OS here.
-- Remotion writes a silent audio track: mux with `-map 0:v:0 -map 1:a:0`.
-- Sub-agents may not be able to write files: ask them for a ≤150-word final message and save it yourself to `out/<name>/<n>/REPORT.md`.
-- (2026-11-26) `studio/scripts` is a link into the skill, and Node resolves imports from a script's REAL path:
-  a .mjs script that imports a project package must load it with `createRequire(path.join(process.cwd(),
-  "package.json"))` like bridge-stills.mjs does, and be run from `$STUDIO`.
-- (2026-11-26) `tsc` is clean on the core template (TypeScript 7.0.2). EffectComposer takes no `null` children: pass
-  optional passes as a filtered array (Bridge.tsx). Keep `tsc` at zero errors so "fix only what tsc reports" means
-  the short's own code.
-- Sub-agents get the same folder rule: put "source env.sh, work only in $STUDIO and $SHORTS_LIBRARY" in every brief.
-- Scratch `.ts` files inside `out/` break `tsc`: name them `.txt`.
-- 2K renders run ~4 fps (≈10 min for 67 s). Stills at 0.5 take 3-8 s each after a ~40 s bundle.
-- Film grain at 2.5 % made the 2K file 910 MB instead of ~250 MB and will turn to mush on YouTube; the reference has none. Keep it off.
+## Pre-delivery bug checklist (every item was caught by the USER after delivery; run ALL of them before step 13)
+Chicago and Taipei (2026-11-27/28) each shipped with 5-17 bugs that no check caught; each cost a fix round of ~8-15 %
+of the plan. Phase C runs this list on the stills, phase D again on the FINAL mp4 (motion strips: `ffmpeg -i final.mp4
+-vf "select='between(n,a,b)*not(mod(n,3))',scale=360:-1,tile=8x1"`; one strip per shot that moves, one 2K still per
+close-up). Write each item's result in STATE.md as PASS / FIXED; a phase may not report "done" with an item unchecked.
 
-- timeline.py needs a `SHOTS` dict `{id: (a, b, light, place)}` (mix.py builds its report from it).
-- The picture is portrait: the HORIZONTAL field of view is only ~0.56 x the vertical one (fov 40 -> ~23 deg wide). Size
-  big subjects (a planet, a bed card, a group) by the horizontal FOV, or they get cut at both sides.
-- A low camera on the town quay (|z| ~ 29-30.5) sits right behind the quay cope/parapet (`D0 .. D0+0.75` at |z| 30-30.5):
-  the stone fills the bottom of the frame. Keep low lenses at |z| >= 30.7 (on the quay) or above D0 + 1.2.
-- Billboard characters sitting on a bench must stand in FRONT of the seat box (z + 0.3), or the seat edge cuts their body.
-- Extra sun/moon discs: Two Suns added camera-relative discs per shot (`DISCS` in its story.ts, posed in world.ts from
-  the current camera's horizontal forward). Do NOT base disc positions on the shot's MEAN forward: a shot with a cut to a
-  different direction puts the sun off-screen.
+**Geometry and rendering**
+1. **Z-fighting / flicker** (Chicago stair treads; Taipei street layers 5 cm apart at 13 s, tower foundation vs ground,
+   cable holders at 27 s): coplanar or near-coplanar surfaces. Rule: flat layers (road, kerb, pavement, plaza, rug,
+   decals) >= 0.5 m apart vertically OR `polygonOffset` (factor -1..-4) on the upper one; never two boxes sharing a top
+   face; a foundation sinks 0.3 m into the ground instead of sitting on it. Check: a 2K strip of 8 consecutive frames
+   over every wide shot of a set; any pixel that changes on a static surface is a fight.
+2. **Hidden geometry seen from a new angle** (Taipei 52 s: a strange piece of floor when the camera rose above it; the
+   ball sinking into the floor): every camera that moves above / below / around a set sees its undersides, cutaway edges
+   and props' full extent. Check a still at the START, MIDDLE and END of every move, not only the landing frame.
+3. **Weather in the wrong place** (Taipei: rain inside the damper room; rain that looked like it went UP at 37 s;
+   lightning not coming from a cloud): rain belongs to outdoor places only (`clip` it to the set's outside volume or
+   switch it off when the shot is indoors); rain streaks must fall faster than the camera rises (a camera craning up at
+   speed v makes rain read as rising: raise fall speed above 2 v or lock streaks to world, not camera); a lightning bolt
+   starts INSIDE a visible cloud and ends on something.
+4. **One place = one set for the whole film** (Taipei reused the old plain city in later shots after a new street was
+   built at 12-14 s): when a set is upgraded, every shot with that `place` must use the new builder; grep `place:` in
+   story.ts and look at one still per shot of that place.
+5. **Set quality in every shot** (Taipei street at 14 s "make it look better"): any place on screen > 2 s gets the
+   Look v3 density rule (15-40 dressing objects, illus.ts textures), even if it was meant as a pass-through.
 
-- (Yasuke, 2026-11-17) Billboard cards always face the lens, so a crowd "pushing a door" faces the camera: frame such
-  beats from the side with the crowd split left/right (gap in the middle) so the door/subject stays visible.
-- (Yasuke) A character in trousers on stick legs reads "spindly" next to robed (`dress`) characters: give every main
-  character of a robed culture a `dress` too. Seated `dress` characters now keep the same collar (core toon.ts).
-- (Yasuke) Dark skin at night goes near-black under the `night` preset: use a slightly lighter skin tone for night shots.
-- (Yasuke) A late shot that needs different light than its neighbour (e.g. a front-lit end shot inside a golden ending):
-  split it into its own shot id and set `SUN_SHOT[id] = { az: 160, el: 32 }` (az 180 = sun behind the camera).
+**Characters**
+6. **Long hair goes BEHIND the torso** (Taipei: every woman's hair drew over her chest): draw order back-hair ->
+   torso -> head -> fringe. Check: a turn sheet (`TurnSheet.tsx.txt`) of every long-haired outfit at yaw 0 / 35 / 90.
+7. **Held props match the pose and the yaw** (Taipei: phone floating with both hands at the sides; people seen side-on
+   holding the phone as if facing the lens): use the `phone` / `selfie` poses (toon.ts); a turned character
+   (|yaw| >= 30) holds the prop in its turned drawing, never the front-view arm. Check at 2K on every shot with a prop.
+8. **Bodies sit IN seats, not through them** (Taipei 55 s: the kid's legs inside the swing seat; hands not on the
+   ropes): seated cards sit 0.3 m toward the lens of the seat and hold what they ride (ropes, rails, reins).
+9. **No teleports** (Chicago: a guest jumped a whole step at 1.2 s; levers snapped back to their start after being
+   turned): every position / rotation change is eased over >= 6 frames, and an object's state after an action PERSISTS
+   (store it per frame from a story.ts function, never re-derive it from the shot start). Check: `cast_motion` (0 jumps)
+   plus the motion strips.
+10. **No walking through things** (Chicago: walked through the stair rail; the senator stuck in a window): paths go
+    round rails, doors and furniture (waypoints), and a camera-facing card never stands inside a window or wall frame:
+    put it behind the opening at the room's depth.
 
-- (Sisyphus, 2026-11-17) Camera `roll` in story.ts is in RADIANS (cam.rotateZ): a "4 deg roll" is 0.07, never 4.
-- (Sisyphus) New in the core: light `under` (Underworld: plum-red sky, ember key, set glows shown), Outfit `beard`, hats
-  `crown` / `laurel` / `hood`, props `clipboard` / `book` / `["bolt", k]` (drawn 2.2x), shrug palms now at shoulder
-  height, label `big` (scale factor, for an end card). A real 3D prop moved per shot (the boulder) lives in its set's
-  `update` hook, posed from a story.ts function; turn its marked side to the lens per shot (yaw + small spin).
-- (Sisyphus) Short format: 35-45 s works with the same pipeline (11 shots, ~135 words); the verifier asked for larger
-  hero props at phone size (clipboard, bolt, sweat drops) and two-shots for punchlines: plan them big from the start.
-
-- (Sisyphus, user caught it after delivery) A set that keeps a moving object in a MODULE-LEVEL variable breaks in the
-  final render: every crossfade builds a second world, the variable points at the newest copy, and the object vanishes
-  from every later shot. Single-frame stills never show it. Keep per-world objects in the builder's own closure. And
-  before delivering, scan the FINAL mp4 (every 20th frame as one tile sheet, ffmpeg select + tile) for missing props.
-- (Sisyphus) A held prop drawn across the chest reads as "inside the character": hold boards/books out beside the body.
-
-- (Erysichthon, 2026-11-18) Characters behind a table hide their hands (held props: see CHARACTERS.md).
-- (Erysichthon) A see-through spirit: draw the body with `bodyFront`, then `destination-in` fill rgba(0,0,0,0.6) on the card
-  canvas (whole-card opacity without overlap seams), `see: true`. Keep its glow off red props: the glow turns blood orange.
-- (Erysichthon) A gauge/counter must move ONE way to tell its rule (the verifier read a dip as "falling"). Blood = solid deep-red
-  teardrops + one wavy trickle; a notch = dark V with a pale rim (a pale wedge with a tail reads as a flag).
-
-- (Atlas, 2026-11-18) The caption band rule bites at every camera: faces AND hero props must sit above y ~1280/1920.
-  Now tooled: band defaults in step 4, the `band: true` pass in step 9 (BAND constant + BandGuide in captions.tsx,
-  bandCheck in world.ts, summary in bridge-stills.mjs), core `rock()` + `fxRock`, FxPlace `bg` flag.
-- (Atlas) Fact-label titles over ~10 characters overflow the card ("TITANOMACHY", "APOLLODORUS"): keep fact titles <= 10.
-- (Atlas) A held overhead object = the `lift` pose + an fx card centred at `1.66 * scale + r * 0.9` above the feet (it rests
-  on hands and head). New core outfit fields `tie`, `badge`, `stone`; parts library/sets/atlas.ts.txt + characters/atlas_cast.ts.txt.
-
-- (Atlas 2, 2026-11-18: first short made with the retention rules; voice 3.75 w/s, 5 pauses/min, 1.32 s per camera key,
-  bed 4.4 dB under, payoff 63 %: every retention_stats line PASS; the user then found it rushed and
-  overwhelming: 23 cuts, fragment sentences, a 5 w/s opening. Those checks measured speed, not clarity: see the
-  2026-11-19 pacing rules.) No white flash: `FLASH_AT = -1`.
-- (Atlas 2) Silhouette a HELD fx card with its holder: draw it with `silhouette(pp, k)` after the drawing (toon.ts export)
-  and put `k` in the fx key (`ball|sky|${k}`); `unveil(t, ts)` gives k. A silhouetted (mystery) character walking off should
-  walk AWAY from the lens (z decreasing) so it stays in frame; reuse the same lit framing for the callback.
-- (Atlas 2) A "follow" camera on a character walking away hides him behind the set's own props (rock, tree): the static
-  callback framing read better. Verifier rounds: 1 full sheet + 1 re-check + one self-checked mini-batch.
-
-- (Vasa, 2026-11-19) A long subject (a 40 m ship) in a portrait frame: view it from the bow/stern quarter so it is
-  foreshortened, never broadside. Crowds, a second character or a held prop must sit inside the narrow lens cone
-  (horizontal FOV ~0.56 x fov): place them from the camera (distance d along the view, lateral <= 0.2 d), not on a grid.
-  A camera "on" a moving/rolling object = positions from the object's transform (story.ts `shipPt`) + roll = -object roll.
-  New core hat `cavalier`; parts library/sets/vasa.ts.txt (warship, jetty, seabed, museum, diagram) + characters/vasa_cast.ts.txt.
-  Underwater = `day` light + far fog + a soft blue tint card 0.6 m in front of the lens (night light was too dark).
-
-- (Penicillin, 2026-11-19) Interior sets: build walls >= 4.5 m tall (sky showed above a 3.2 m wall in high wides). Portrait
-  framing crops anyone ~0.7 m off the look axis at 4 m: put two-shot subjects within +-0.5 m of the camera x. A per-beat
-  close-up of each half of a pair (two mouse cages) reads far better than one wide. New core prop `hold`; parts
-  library/sets/lab.ts.txt + characters/penicillin_cast.ts.txt.
-
-- (Napoleon, 2026-11-20) Cards always face the lens, so a crowd of small animals "running at" someone is shot from the
-  side they run AWAY from: use a back view (`fxRabbit` pose `back`) for animals moving away from the lens and a front view
-  for those coming toward it (pick the pose per frame from velocity vs the camera; library `napoleon_cast`). Keep a swarm
-  BESIDE / BEHIND the hero, never between him and the lens (their faces land in the caption band). A row of props reads
-  as a row only from its end (receding), never face-on. A held object needs >= ~15 % of the frame width (verifier: the
-  treaty, whips and coin bag were too small); motion arcs (`fxSwish`) make a swing read. A plant can sit small and soft
-  in another sentence's shot (the farmer's cart behind the cage doors). A vehicle leaving: the camera follows at ~55 %
-  of its speed so it visibly drives off. New core: hats `bicorne` / `bicorne_plume`, prop `["whip", k]`, bigger `scroll`
-  with a red seal. Parts: library/sets/napoleon.ts.txt (meadow, road, dog park) + characters/napoleon_cast.ts.txt.
-
-- (Canute, 2026-11-20) A moving water level (rising tide, surge): call `c.water(geo)` and take the mesh it adds
-  (`c.root.children[n]` with n = the child count just before) and set its `position.y` in the set's `update` hook from a
-  story.ts function (library `canute` beachSet). A sea-side camera must stand IN the water close to the shoreline, or the
-  sea never reaches the frame: raise the opening water level so the shoreline sits ~0.5 m from the subject.
-- (Canute) Portrait two-shots of a hero + a group: put the camera on the axis through a GAP in the group (two cards
-  never sit side by side in a 22-degree-wide frame from the side); a low lens (y ~0.8) keeps a near hero's crown above
-  far heads. A jump/leap reads from a high camera (y ~3.8) so the landing feet clear the props in front.
-- (Canute) A diagram sphere in space: flat (MeshBasic) colours read better than lit ones; show a stretched ocean bulge
-  as an OPAQUE shell placed behind the planet (only the stretched ends show), never a see-through shell over it. Core
-  `sit` + `wave` = a seated character with a raised hand.
-
-- (Canute, user caught it after delivery) A prop card standing BEHIND a character (throne back, door frame, sign,
-  window) must not have an edge at face height: beside the head that edge reads as a strip sticking out of the face,
-  and lined up with a hair or hat edge it slices the face. Make the backdrop prop rise above the head (or end below
-  the shoulders). Check every close-up (head >= ~30 % of the frame width) at 2K for edges crossing the head.
-  Effect cards (`out.fx`) fully face the camera (they pitch with it) while characters only yaw: under a low camera
-  looking up, a tall fx card's top leans TOWARD the lens and can pass in front of a character standing 0.1 m in front
-  of it (the throne hid the king's crown spikes). Keep a tall backdrop fx card >= 0.4 m behind the character.
-- (Penicillin 2, 2026-11-21, first short with turned cast + word accents) camstats under-reads our interiors: flat painted
-  walls and big character cards break its tile tracking (frames "masked" or ~0 px/f during real moves). The final measured
-  21 moves/min (26 % moving) while the camera path had ~37 pan/tilt accents/min + pushes. What helped / hurt: accents
-  back to back (19 f every 0.65 s) MERGED into one drift and measured fewer moves; use short glides (14 f) with still gaps
-  (>= 0.85 s apart); make the lateral part a pan (`accentPan`, `holdOn` uses it), since a truck barely moves the far wall.
-  Accents that truck/push toward a near prop carry the lens into it (the dish stack): give such shots pans/tilts only.
-  Add textured walls (tiles, posters, shelves) to interiors if the camera numbers must pass.
-- (Penicillin 2, 2026-11-21, the user caught it) A wide effect card on a wall (blackboard, calendar, sign) was cut
-  diagonally: fx cards turn to face the camera, so under a camera looking up / down the card tilts and its corner goes
-  behind the wall. Hang such cards with FxPlace `wall: <yaw>` (fixed facing, 0 = +z) 1-2 cm in front of the wall
-  face; keep camera-facing cards for free-standing props only.
-- (Rat Tails, 2026-11-22) Small animals as the heroes (rats): draw them big (the verifier called 0.36 m rat cards "specks";
-  ~0.5 m side-run cards read at phone size), use the side run cycle whenever the motion is within ~60 deg of across the view
-  (cast.ts `rat`, test |cos| < 0.86) and keep them on raised surfaces (a stall, shop counters, a toilet seat) so they stay
-  above the caption band. Text on a side wall (a tally board) must be a PORTRAIT card: a landscape board in a narrow tunnel
-  cannot be framed whole. A dark interior under the `night` preset stays near-black: use `golden` + warm PointLights
-  (intensity ~25, distance 9) every ~3.5 m. A held-object action (pull a weed) must land >= 0.5 s before the next camera
-  move starts, or it happens inside the blur. retention_stats counts the commented example lines in labels_data.ts as cards.
-- (Emu War, 2026-11-23) Write SCRIPT.md and go straight on: the user does not want to approve scripts. Beats whose
-  landings sit < ~1.3 s apart OVERLAP (the next move starts before the last lands: the rabbits insert showed only road):
-  check `landing(n+1) - dur(n+1) > landing(n)`. A camera that tracks a moving vehicle (truck chase) carries the cast with
-  it, so the camera-only motion blur ghosts them: set `MBLUR.lo` high for such a short. A gun mounted on a vehicle must
-  sit above the cab roof or the lens ahead never sees it. Hook with a tall animal + a person in portrait: depth-stack from
-  a low lens (y ~0.95), the animal towering at the frame edge near the lens, the person low in the gap; a foreground
-  animal seen from behind is a brown blob. retention_stats' first-5-s articulation reads low when words.json merges
-  "20" + ",000" into one token (voice_lines measured 4.00 before the merge). New: core `slouch` hat; sfx_lib mg_burst,
-  jam_clank, engine, buzz, emu_boom, thumps, stamp; parts sets/emuwar, characters/emuwar_cast, cast/emuwar_helpers.
-  (User caught after delivery) A flock that "runs away" straight from the lens only shrinks into a clump (back views,
-  9 m/s): make it flee ACROSS the view (side run cycles, dust), pause, then react; keep the herders inside the lens cone.
-  Medals / badges on a chest: ~1.2 m up (upper chest, wearer's left = screen right on a front view), only ~0.08 m in front
-  of the body card; 1.27 m + 0.17 m toward the lens put them on the collar in close-ups.
-- (Lighthouse, 2026-11-26) **Portrait + a big hero prop:** a 1.8 m lens fills the whole 1080 width at 3 m (horizontal FOV ~0.56 x fov). Size
-  interiors so the lens can stand 3+ m back (lantern apothem 3.3 m), scale the prop (lens + pedestal x0.85), and frame
-  the hero NEXT to it (keeper 1/3, lens 2/3), not both centred. A first-pass sheet with every shot too tight cost a round.
-- (Lighthouse) **`inkHull(m)` copies m's LOCAL transform:** add the hull to the SAME parent as the mesh. A cottage-roof hull
-  added to the scene root floated into another place (at the origin) and inked a black band across every lantern shot.
-  The same for anything MOVED per frame: put mesh + hull in one Group and move the group (the pool raft glided away and
-  left its outline behind; the user caught it).
-  Debug a mystery dark area with `PROPS post:{ink:false,lens:false,pre:false,mblur:false,bloom:false,grade:false}` (is it in
-  the raw render?) and a Raycaster from `cam` in the set's `update` hook (log hit types / parents; matrixWorld may be stale).
-  Never stack two shells a few cm apart (inner + outer roof): one DoubleSide shell.
-- (Lighthouse) **`pushK` pushes toward the LOOK point by a fraction of its distance:** with a look target 25 m away (the
-  lighthouse) a 0.003/f push dollies the lens metres forward and straight past the captain it was framing. For beats that
-  look far away use push <= 0.0003 (or a near look point). Moving subjects (a ship, a raft) read static when the camera
-  tracks them: let them pass a FIXED camera, or follow at ~55 % of their speed.
-- (Lighthouse) **Voice re-take after the picture is timed:** re-generate only the changed entry, try 2-3 `"seed"`s and keep
-  the take whose length and pause count match; if later words shift by n frames, set `RETIME = [[cutFrame, n]]` in
-  story.ts (core: Bridge renders `picFrame(f)`): n frames are inserted at the cut, captions / labels / audio stay in real
-  time (re-run captions.py, shift labels after the cut, write audio timeline.py in real time).
-- (Lighthouse) **Payoff position with a twist after it:** a post-payoff twist (here mercury poisoning) pushes the payoff
-  early (58 %). Fix with delivery, not cuts: story entries before the payoff at tempo 1.12, the tail at 1.22, and trim
-  tail words; it reached 62 %.
-- (Lighthouse) **Camera numbers:** measure on the grain-free proxy WITH the mix muxed in (`ffmpeg -i camproxy.mp4 -i mix.wav
-  -map 0:v:0 -map 1:a:0`; a silent proxy crashes retention_stats). "move peak" > 18 px/f: lengthen every beat into the
-  gap since the previous landing (<= 80 f, a script over CAMS) and set `BEAT_EASE = "cubic"` (story.ts; peak 1.5x the mean
-  instead of quintic 1.88x). Lighthouse: quintic 24.2 -> cubic 18.5 px/f; "trap" (trapezoid) measured WORSE (19.7):
-  camstats peaks come from the cruise phase. The between-beat push adds to every peak: keep it ~0.0025. "moving %" / "median speed" low: push 0.003-0.0035 between beats.
-- (Lighthouse) **Look gate `dark`:** navy uniforms, black top hats and frock coats under night light push `dark` over .08.
-  Use mid blues (#2f4f94), a coloured top hat (`tophat` now takes `cap`), lighter beards, brighter interior lamps.
-- (Lighthouse) **A reveal without a cut:** the pedestal swaps from wheels to the mercury cutaway under a puff (fxPuff) while
-  the camera moves from the wheels down into the cutaway: one continuous move instead of a dissolve (saved one of the
-  6/min cuts). Name / fact labels must END before the camera moves off their subject, and sit above hats, never on a face.
-- (Lighthouse, the user caught both after delivery) **Bearded faces must face the lens:** at a 3/4 turn the eyes and mouth
-  slide sideways but the big beard shape does not, so the face reads lopsided ("the facial features look 3D"). Core
-  cast.ts `front()` now limits bearded characters to 8 deg of turn (back views excepted); also avoid `tilt` leans on
-  them. **Flat signs on a curved wall** (tower shaft, round room) sink into it at the edges: place a w-wide card at
-  radius r - (w/2)^2/(2r) - 0.05 m, not on the wall radius.
-- (Lighthouse) Fact precision: "iron wheels" was not in any source (chariot wheels were bronze, later hardened steel), so
-  the line was re-voiced as "steel wheels". Search the exact noun + adjective the script says, not just the topic.
-
-## Readability traps the verifier caught (check every new prop/shot for these)
-- **The story's key object must be clearly visible in every shot that is about it** (Sisyphus shipped with the boulder
-  he pushes not visible). Give every verifier brief a list of "must see" objects per shot and ask it to confirm each.
-- **A swing drawn as one rope that disappears behind the kid reads as a HANGING.** Always two ropes to a wide plank
-  with the kid between them (`swingKid` in toon.ts), and a frame whose legs clear the arc (A-frame at each end).
-- Props or flotsam closer than ~2 m to a lens become huge cut-off blobs at the frame edge. When a camera moves, re-check
-  every prop near its new position (the river cameras moved into the floating hats).
-- A foreground bush cut by the frame edge reads as a "green ball"; a foreground prop must be recognisable or gone.
-- Flags: red + yellow star/diamond reads as Vietnam's. Use a period-correct flag (St George's cross for England 1831).
-- Painted signs lit by a side sun go grey-blue and unreadable: give the sign face an unlit material.
-- Golden rim light done as an offset outer copy turns every hat into a picture frame: inner rim only, head/torso only.
-- Balcony/railing rails at chest height through characters: put the lens ~2.5 m up so rails cross legs, not torsos.
-- Flat holds read as freezes in QA (frozen span ≥12 f): every hold needs a creeping push-in.
+**Text, sound and sync**
+11. **Picture follows narration** (Taipei ~14 s: the voice talked about the ball while the city was still on screen):
+    the cut / beat that shows a subject lands 0-3 f BEFORE the word that names it. Check the sync table against
+    words.json for every noun, not only the shot starts.
+12. **Captions never on a face** (Chicago: the senator's beard; Taipei at ~23 s): the band pass must say `CAPTION BAND:
+    clear` on the FINAL camera keys; a glide that sweeps faces through the band is a cut instead.
+13. **Sign / board text fits** (Taipei 4 s: text too big for the sign): measure the text and shrink it to fit with
+    margins; check at 2K.
+14. **Music level** (Taipei: too loud): music sits ~10 LU under the voice (step 8); listen to one 10 s stretch of the
+    final mix with speech + music before delivery.

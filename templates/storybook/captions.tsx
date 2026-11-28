@@ -30,7 +30,11 @@ export const Captions: React.FC = () => {
   const t = f - c.a;
   const pop = interpolate(t, [0, 3, 6], [0.82, 1.06, 1], { extrapolateRight: "clamp" });
   const e = Math.min(2, (c.b - c.a) / 3), g = Math.min(3, (c.b - c.a) / 3); // short chunks: keep the range strictly increasing
-  const fade = interpolate(f, [c.a, c.a + e, c.b - g, c.b], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  // fade only at a real gap: back-to-back chunks swap at full opacity (the pop is the change). Fading every chunk
+  // end dimmed the last frames of each chunk to ~30 % (chicago f700 "sleeping" read weak).
+  const i = CAPTIONS.indexOf(c), prev = CAPTIONS[i - 1], next = CAPTIONS[i + 1];
+  const fin = !prev || c.a - prev.b > 3, fout = !next || next.a - c.b > 3;
+  const fade = interpolate(f, [c.a, c.a + e, c.b - g, c.b], [fin ? 0.35 : 1, 1, 1, fout ? 0.35 : 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       <div style={{

@@ -1,0 +1,1014 @@
+// LIBRARY PART (a whole MODULE, not an append): chicago - 1850s-60s American brick commercial street + building raising. streetSet (the Tremont House: 6-storey hotel, lifted as one group, lobby behind open windows, a stoop whose risers stretch, hoarding with bills, a covered trench with 3 rows of jackscrews; brick commercial kit `shopBlock` with shopfronts / signs / awnings / cornices / new-grade foundations; raised new-grade plank decks + stairs; a lifted shop row over a pit with jacks + gangways; mud street, gas lamps, telegraph wires, carriage, stuck wagon, sleeping car + track; filler city to a lake shore with pier + schooners), sectionSet (street cutaway: strata, sewer pipe, dirt fill bands, new road, lifted buildings with jacks), parlourSet (tufted camelback couch + sliding rug).
+// Use: copy to src/videos/<name>/chicago_sets.ts (drop these header lines); register `street: (c) => streetSet(c)`, `section`, `parlour` in sets.ts. Reusable alone: `shopBlock` (any 19th-c. brick main street), `JackRig` (jacks under anything lifted), `Steps` (a stoop of any height), `facade`/`cornice`/`wbox`.
+// Needs: build.ts with library/sets/wall_dressing.ts.txt appended (wallArt) + `export { inTheWay };`; story.ts exports CHI (hotelLift, jackTurn, hoard, hatch, rowLift, carX, wagonSink, sec, couch), LIFT_MAX, NEW_GRADE (copy the block from src/videos/chicago/story.ts). Places: street at the origin, section at x 3000, parlour at z 8000; light "interior" lights the trench lanterns.
+// Origin: Chicago (The Hotel That Went Up) 2026-11-27
+// CHICAGO 1861 (2026-11-26): a mid-19th-century American brick commercial street in Look v3, built for "The Hotel That
+// Went Up" (the Tremont House raised 6 ft on jackscrews). Coordinates: +x = real WEST, +z = real NORTH (the real map
+// turned 180 deg), so the hotel stands south of Lake St (z < 0) and east of Dearborn (Dearborn at x 30..44), and Lake
+// Michigan is at x < -222. Old street grade y = 0 (mud), old plank sidewalks y = 0.25, NEW grade STORY.NEW_GRADE (2.45).
+//  `streetSet`: the Tremont House (x -26..26, z -40..0, 6 storeys, stone ground floor, red brick, bracketed cornice,
+//    "TREMONT HOUSE" signboard + painted frieze, flag) as ONE group lifted by STORY.CHI.hotelLift; its lobby / dining room
+//    behind the open ground-floor windows (bays 5-7, 9-11); the front stoop whose risers stretch with the lift (Steps);
+//    a wooden hoarding with bills hiding the base; the COVERED TRENCH under the hotel front (x +-25.4, z -8.1..3.5,
+//    floor -2) with 3 rows of 31 jackscrews (JackRig: crib, iron base, threaded screw, head + bar that turn, cap and
+//    timber packing that grows with the lift), sill beams, lanterns + warm point lights (light "interior"), a hatch in
+//    the sidewalk deck (crane exit) and a ladder; neighbours from the brick commercial kit (shopBlock: shopfront with
+//    cast-iron pilasters, display windows, signboard, awning, hooded upper windows, cornice, parapet, new-grade
+//    foundations) with raised new-grade decks, stairs and railings; the 1860 Lake St row (x 170..268) as a group lifted
+//    by STORY.CHI.rowLift over an open pit with jacks and sloping gangways to the shop doors; a low city of filler
+//    blocks (flat roofs, frame houses, 2 steeples, a domed courthouse) to the lake shore, a pier, 3 schooners; gas lamps,
+//    hitching posts, trough, telegraph poles + wires, plank crossings, puddles, a parked carriage, a wagon stuck in the
+//    mud (STORY.CHI.wagonSink), and a sleeping car on a Lake St track (STORY.CHI.carX, null = hidden).
+//  `sectionSet` (x + 3000): the street cutaway: strata cut face, old mud street + plank sidewalks, a brick sewer pipe that
+//    lowers onto the old street, 8 bands of dirt fill (with the pipe hole), a new block-paved road + new sidewalks, the
+//    Tremont (sign) and a neighbour on both sides lifted by sec.lift with jacks in notches open to the cut, their stoops.
+//  `parlourSet` (z + 8000): a parlour corner (damask, wainscot, portrait, clock, window with drapes, side table + oil
+//    lamp, fern) with a tufted camelback couch (lift) and a rug that slides under it.
+// Story state comes from story.ts: CHI (hotelLift, jackTurn, hoard, hatch, rowLift, carX, wagonSink, sec, couch),
+// LIFT_MAX, NEW_GRADE. Geometry anchors for the cast / cameras are exported as CHI_GEO.
+import * as THREE from "three";
+import { Batch, V, lam, quad, tri, STORY, inTheWay, wallArt, GLOW_WIN } from "./build";
+import { ctex, rep } from "./paint";
+import { planksT, blocksT, damaskT, carpetT, tuftedT, paintedT, metalM, glazeM, inkHull } from "./illus";
+import { plant, crate, barrel, sack, lantern, flame } from "./kit";
+import type { SetCtx, SetHooks } from "./sets";
+
+type V3 = [number, number, number];
+const M = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; };
+const addInk = (g: THREE.Object3D, m: THREE.Mesh, w = 0.02) => { g.add(m); g.add(inkHull(m, w)); return m; };
+const rnd = (seed: number) => { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+const mat4 = (x: number, y: number, z: number, yaw = 0) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+const INKL = "#2a1c24";
+const hexK = (hex: string, k: number) => { const c = new THREE.Color(hex); if (k >= 0) c.lerp(new THREE.Color(1, 1, 1), k); else c.multiplyScalar(1 + k); return "#" + c.getHexString(); };
+const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+const SERIF = `Georgia, "Times New Roman", serif`;
+
+/** geometry anchors for B2 (cast + cameras); all in world metres */
+export const CHI_GEO = {
+  HOTEL: { x0: -26, x1: 26, z0: -40, z1: 0, GF: 0.8, top: 26.6 },   // hotel local GF = ground-floor level (+ lift)
+  DOOR: [0, 0.8, 0] as V3,           // front door threshold centre (y + lift); the stoop runs z 0..2.4, x +-2.25
+  BAYS: (i: number) => -26 + (52 / 17) * (i + 0.5),  // Lake St bay centres (0..16); 8 = door, 5-7 + 9-11 = lobby windows
+  GROUND_WIN: { s: 1.4, h: 3.5, w: 1.9 },            // ground-floor windows (local y; + lift)
+  UPPER: [6.0, 9.7, 13.4, 17.1, 20.8],               // upper floor levels (local y; window sill = floor + 0.75)
+  DECK: 0.25,                                        // old plank sidewalk top (hotel front z 0..3.95)
+  LOBBY: { x0: -10.7, x1: 10.7, z0: -8, z1: -0.6 },  // lobby box (floor = GF + lift); desk x 3..8.4 z -5.8..-5.0
+  TRENCH: { x0: -25.4, x1: 25.4, z0: -8.1, z1: 3.5, floor: -2.0, lanes: [1.8, -1.8, -4.8, -7.2], rows: [-0.3, -3.3, -6.3] },
+  HATCH: { x0: -9.6, x1: -5.4, z0: 0.4, z1: 3.4 },   // sidewalk hatch over the trench (crane out), ladder at x -7.5
+  ROW: { x0: 170, x1: 268, pitZ: [-0.8, 1.6] as [number, number], doors: [] as number[] },  // 1860 Lake St row (door x filled at build)
+  NORTH_DECK: { z0: 20, z1: 24 },                    // new-grade sidewalk across Lake St (y NEW_GRADE)
+  TRACK_Z: 11.72,                                    // sleeping-car track centre (car body y 1.15..4.75, length 17 + platforms)
+  WAGON: [-40, 0, 15] as V3, CARRIAGE: [12, 0, 7.2] as V3,
+  SHORE_X: -222,                                     // lake shore (water y -0.35 at x < -222)
+  SX: 3000,                                          // section: street along z, cut face at z = 0, Tremont front at x SX+9.4, door z -3.7
+  PZ: 8000,                                          // parlour: couch centre (0, 0, PZ), rug slides in from -x
+};
+
+// ======================= painted textures =======================
+const brickT = (base: string) => ctex("ch_brick" + base, 512, 512, (g, r) => {
+  g.fillStyle = hexK(base, 0.58); g.fillRect(0, 0, 512, 512);
+  const rows = 16, cols = 5, bh = 512 / rows, bw = 512 / cols;
+  for (let j = 0; j < rows; j++) for (let i = -1; i <= cols; i++) {
+    const x = i * bw + (j % 2 ? bw / 2 : 0), y = j * bh;
+    g.fillStyle = hexK(base, (r() - 0.5) * 0.24 + (r() < 0.08 ? -0.2 : 0)); g.fillRect(x + 3, y + 3, bw - 6, bh - 6);
+    g.fillStyle = "rgba(255,255,255,0.16)"; g.fillRect(x + 3, y + 3, bw - 6, 3);
+    g.fillStyle = "rgba(0,0,0,0.18)"; g.fillRect(x + 3, y + bh - 6, bw - 6, 3);
+  }
+  for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(40,25,30,${0.03 + r() * 0.05})`; g.fillRect(r() * 512, 0, 6 + r() * 30, 512); }
+  g.strokeStyle = "rgba(42,28,36,0.3)"; g.lineWidth = 1.5;
+  for (let j = 0; j <= rows; j++) { g.beginPath(); g.moveTo(0, j * bh + 1.5); g.lineTo(512, j * bh + 1.5); g.stroke(); }
+});
+/** mud street: brown base, cart ruts along x, hoof pocks, puddles with sky, straw */
+const mudT = () => ctex("ch_mud", 1024, 1024, (g, r) => {
+  g.fillStyle = "#6e5038"; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 140; i++) { g.fillStyle = r() < 0.55 ? `rgba(48,32,22,${0.08 + r() * 0.14})` : `rgba(150,112,78,${0.06 + r() * 0.12})`; g.beginPath(); g.ellipse(r() * 1024, r() * 1024, 20 + r() * 110, 10 + r() * 46, r() * 3, 0, 7); g.fill(); }
+  for (let k = 0; k < 4; k++) {   // soft cart ruts along u, broken into wobbly segments (not plank seams)
+    const y = 120 + k * 250 + r() * 50;
+    for (const dy of [0, 52]) for (let x = -40; x < 1024;) { const L = 120 + r() * 260, yy = y + dy + (r() - 0.5) * 14;
+      g.strokeStyle = "rgba(40,26,18,0.32)"; g.lineWidth = 10 + r() * 6; g.lineCap = "round";
+      g.beginPath(); g.moveTo(x, yy); g.quadraticCurveTo(x + L / 2, yy + (r() - 0.5) * 18, x + L, yy + (r() - 0.5) * 10); g.stroke();
+      g.strokeStyle = "rgba(170,130,92,0.22)"; g.lineWidth = 3; g.beginPath(); g.moveTo(x, yy - 8); g.quadraticCurveTo(x + L / 2, yy - 8, x + L, yy - 8); g.stroke();
+      x += L + 30 + r() * 120; }
+  }
+  for (let i = 0; i < 140; i++) { g.fillStyle = "rgba(40,26,18,0.4)"; g.beginPath(); g.ellipse(r() * 1024, r() * 1024, 5 + r() * 5, 4 + r() * 3, 0, 0, 7); g.fill(); }
+  for (let i = 0; i < 6; i++) { // a few puddles: dull sky-grey, dark rim
+    const x = r() * 1024, y = r() * 1024, a = 26 + r() * 44, b = 10 + r() * 16;
+    g.fillStyle = "#3e2c20"; g.beginPath(); g.ellipse(x, y + 3, a + 6, b + 5, 0, 0, 7); g.fill();
+    const gr = g.createLinearGradient(x - a, y - b, x + a, y + b); gr.addColorStop(0, "#8ea2b6"); gr.addColorStop(1, "#58708c");
+    g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill();
+    g.fillStyle = "rgba(255,255,255,0.28)"; g.beginPath(); g.ellipse(x - a * 0.3, y - b * 0.3, a * 0.3, b * 0.14, 0, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(220,190,100,${0.3 + r() * 0.35})`; g.lineWidth = 2; const x = r() * 1024, y = r() * 1024, a = r() * 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 16, y + Math.sin(a) * 16); g.stroke(); }
+  for (let i = 0; i < 50; i++) { g.fillStyle = "#9a8c7a"; g.beginPath(); g.arc(r() * 1024, r() * 1024, 3 + r() * 4, 0, 7); g.fill(); }
+});
+/** vertical boards (hoarding, trench sheeting): per-board tone, dark gaps, nails */
+const boardsT = (base: string) => ctex("ch_boards" + base, 512, 512, (g, r) => {
+  const n = 6, w = 512 / n;
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = hexK(base, (r() - 0.5) * 0.2); g.fillRect(i * w, 0, w, 512);
+    for (let s = 0; s < 8; s++) { g.strokeStyle = `rgba(60,36,20,${0.12 + r() * 0.15})`; g.lineWidth = 1.5 + r() * 2; const x = i * w + 8 + r() * (w - 16); g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 6, 170, x - 6, 340, x + 3, 512); g.stroke(); }
+    for (const y of [60, 440]) { g.fillStyle = INKL; g.beginPath(); g.arc(i * w + w / 2, y, 3, 0, 7); g.fill(); }
+    g.fillStyle = INKL; g.fillRect(i * w, 0, 5, 512);
+  }
+  g.fillStyle = "rgba(255,255,255,0.08)"; g.fillRect(0, 0, 512, 40);
+});
+const BILLS = [["AUCTION", "TO-DAY"], ["FINE HATS", "& CAPS"], ["STEAMER", "FOR BUFFALO"], ["GRAND", "CONCERT"], ["DRY GOODS", "SALE"], ["LOTS", "FOR SALE"], ["RAILROAD", "NOTICE"], ["WANTED", "50 MEN"]];
+const posterT = (i: number) => ctex("ch_bill" + i, 256, 340, (g, r) => {
+  const bg = ["#f3e6c4", "#f0d27a", "#f2c2b0", "#e8e2d0", "#cfe0c8"][i % 5];
+  g.fillStyle = bg; g.fillRect(0, 0, 256, 340);
+  g.strokeStyle = INKL; g.lineWidth = 6; g.strokeRect(10, 10, 236, 320);
+  const [a, b] = BILLS[i % BILLS.length];
+  g.fillStyle = i % 3 === 0 ? "#a8282a" : "#1f1a24"; g.textAlign = "center"; g.textBaseline = "middle";
+  let fs = 64; g.font = `bold ${fs}px ${SERIF}`; while (g.measureText(a).width > 220 && fs > 20) { fs -= 2; g.font = `bold ${fs}px ${SERIF}`; }
+  g.fillText(a, 128, 80);
+  g.fillStyle = "#1f1a24"; fs = 40; g.font = `bold ${fs}px ${SERIF}`; while (g.measureText(b).width > 220 && fs > 16) { fs -= 2; g.font = `bold ${fs}px ${SERIF}`; }
+  g.fillText(b, 128, 150);
+  g.fillStyle = "rgba(31,26,36,0.6)"; for (let l = 0; l < 6; l++) g.fillRect(40 + (l % 2) * 14, 200 + l * 20, 176 - (l % 3) * 30, 7);
+  g.fillStyle = "rgba(90,60,30,0.18)"; for (let s = 0; s < 6; s++) { g.beginPath(); g.ellipse(r() * 256, r() * 340, 20 + r() * 30, 10 + r() * 20, 0, 0, 7); g.fill(); }
+  g.fillStyle = "rgba(0,0,0,0)"; g.clearRect(220 + r() * 20, 300, 40, 40); // torn corner
+});
+/** sash window: cream frame, 2-over-2 panes; v 0 plain, 1 lace curtains, 2 half blind, 3 warm lamp-lit, 4 dark */
+const glassT = (v: number) => ctex("ch_glass" + v, 256, 512, (g, r) => {
+  const W = 256, H = 512, f = 18;
+  g.fillStyle = "#f1e8d4"; g.fillRect(0, 0, W, H);
+  const gr = g.createLinearGradient(0, 0, W, H);
+  if (v === 3) { gr.addColorStop(0, "#ffd88a"); gr.addColorStop(1, "#c8783a"); }
+  else if (v === 4) { gr.addColorStop(0, "#3a4a6a"); gr.addColorStop(1, "#141a30"); }
+  else { gr.addColorStop(0, "#7aa0d2"); gr.addColorStop(0.55, "#2f4a80"); gr.addColorStop(1, "#1d2a56"); }
+  g.fillStyle = gr; g.fillRect(f, f, W - 2 * f, H - 2 * f);
+  if (v === 1) { // lace curtains tied back
+    for (const s of [0, 1]) { g.fillStyle = "rgba(250,246,236,0.9)"; g.beginPath(); const x0 = s ? W - f : f, x1 = s ? W - f - 80 : f + 80;
+      g.moveTo(x0, f); g.lineTo(x1, f); g.quadraticCurveTo(x0 + (s ? -30 : 30), H * 0.55, x1 + (s ? 30 : -30), H - f); g.lineTo(x0, H - f); g.fill();
+      g.fillStyle = "rgba(200,190,170,0.6)"; for (let k = 0; k < 30; k++) { g.beginPath(); g.arc(s ? W - f - 10 - r() * 50 : f + 10 + r() * 50, f + r() * (H - 2 * f), 3, 0, 7); g.fill(); } }
+  }
+  if (v === 2) { g.fillStyle = "#e9d9a8"; g.fillRect(f, f, W - 2 * f, H * 0.42); g.fillStyle = "rgba(120,90,40,0.4)"; for (let y = f + 20; y < H * 0.42; y += 22) g.fillRect(f, y, W - 2 * f, 3); g.fillStyle = "#8a6a3a"; g.fillRect(W / 2 - 3, H * 0.42 + f, 6, 30); }
+  if (v === 3) { g.fillStyle = "rgba(255,250,220,0.8)"; g.beginPath(); g.ellipse(W * 0.6, H * 0.62, 26, 34, 0, 0, 7); g.fill(); g.fillStyle = "rgba(120,60,30,0.6)"; g.fillRect(W * 0.6 - 30, H * 0.7, 60, 70); }
+  g.fillStyle = "rgba(255,255,255,0.3)"; g.beginPath(); g.moveTo(f + 30, H - f); g.lineTo(f + 110, f); g.lineTo(f + 150, f); g.lineTo(f + 70, H - f); g.fill();
+  g.fillStyle = "#f1e8d4"; g.fillRect(W / 2 - 7, f, 14, H - 2 * f); g.fillRect(f, H / 2 - 9, W - 2 * f, 18);
+  g.strokeStyle = INKL; g.lineWidth = 5; g.strokeRect(f, f, W - 2 * f, H - 2 * f); g.strokeRect(2.5, 2.5, W - 5, H - 5);
+  g.lineWidth = 3; g.strokeRect(W / 2 - 7, f, 14, H - 2 * f); g.strokeRect(f, H / 2 - 9, W - 2 * f, 18);
+});
+/** a glazed double door with panels, brass knobs and a fanlight */
+const doorT = (col: string) => ctex("ch_door" + col, 256, 448, (g) => {
+  g.fillStyle = "#efe4cc"; g.fillRect(0, 0, 256, 448);
+  g.fillStyle = "#2f4a80"; g.beginPath(); g.moveTo(14, 90); g.arc(128, 90, 114, Math.PI, 0); g.closePath(); g.fill();
+  g.strokeStyle = "#efe4cc"; g.lineWidth = 6; for (let k = 1; k < 6; k++) { const a = Math.PI + (k * Math.PI) / 6; g.beginPath(); g.moveTo(128, 90); g.lineTo(128 + Math.cos(a) * 114, 90 + Math.sin(a) * 114); g.stroke(); }
+  for (const x of [16, 132]) {
+    g.fillStyle = col; g.fillRect(x, 100, 108, 340);
+    g.fillStyle = "#3d5c8e"; g.fillRect(x + 14, 114, 80, 130); g.fillStyle = "rgba(255,255,255,0.3)"; g.fillRect(x + 22, 120, 16, 118);
+    g.fillStyle = hexK(col, -0.3); g.fillRect(x + 14, 262, 80, 70); g.fillRect(x + 14, 346, 80, 80);
+    g.strokeStyle = INKL; g.lineWidth = 4; g.strokeRect(x, 100, 108, 340); g.strokeRect(x + 14, 114, 80, 130); g.strokeRect(x + 14, 262, 80, 70); g.strokeRect(x + 14, 346, 80, 80);
+  }
+  g.fillStyle = "#e8b84a"; for (const x of [118, 138]) { g.beginPath(); g.arc(x, 290, 7, 0, 7); g.fill(); g.strokeStyle = INKL; g.lineWidth = 2; g.stroke(); }
+  g.strokeStyle = INKL; g.lineWidth = 5; g.beginPath(); g.arc(128, 90, 114, Math.PI, 0); g.stroke();
+});
+/** shop display window: warm interior, shelves, goods by kind, gilt line, a reflection */
+const shopT = (k: number) => ctex("ch_shop" + k, 512, 512, (g, r) => {
+  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, "#4a3020"); gr.addColorStop(1, "#8a5a34");
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+  for (const y of [170, 300, 420]) { g.fillStyle = "#b07a44"; g.fillRect(14, y, 484, 14); g.fillStyle = INKL; g.fillRect(14, y + 14, 484, 3); }
+  const pal = [["#c23a3a", "#e8b84a", "#3a6aa8", "#f0e6d0"], ["#2a2a34", "#6a4a3a", "#e8dcc0", "#8a2a2a"], ["#5aa86a", "#e8d070", "#d07a3a", "#7a5ab0"], ["#d8d0c0", "#a06a3a", "#3a3a48", "#c8a050"]][k % 4];
+  for (const y of [170, 300, 420]) for (let x = 24; x < 480;) {
+    const w = 26 + r() * 40, h = 40 + r() * 70, c = pal[Math.floor(r() * 4)];
+    g.fillStyle = c;
+    if (k % 4 === 1) { g.beginPath(); g.ellipse(x + w / 2, y - 22, w / 2, 14, 0, 0, 7); g.fill(); g.fillRect(x + w * 0.2, y - 60, w * 0.6, 40); } // hats
+    else if (k % 4 === 2) { g.fillRect(x + w * 0.3, y - h, w * 0.4, h); g.beginPath(); g.arc(x + w / 2, y - h, w * 0.2, 0, 7); g.fill(); } // bottles
+    else g.fillRect(x, y - h, w, h); // bolts / boxes
+    g.strokeStyle = INKL; g.lineWidth = 3; g.strokeRect(x, y - h, w, h);
+    x += w + 6 + r() * 10;
+  }
+  g.fillStyle = "rgba(255,255,255,0.22)"; g.beginPath(); g.moveTo(60, 512); g.lineTo(200, 0); g.lineTo(260, 0); g.lineTo(120, 512); g.fill();
+  g.fillStyle = "#e8c25a"; g.fillRect(0, 40, 512, 6);
+  g.strokeStyle = "#2e3b36"; g.lineWidth = 14; g.strokeRect(7, 7, 498, 498); g.strokeStyle = INKL; g.lineWidth = 4; g.strokeRect(2, 2, 508, 508);
+});
+/** signboard: dark board, gilt double border, serif capitals fitted to the width */
+const signT = (text: string, bg: string, fg: string, w = 1024, h = 128) => ctex("ch_sign" + text + bg + fg + w, w, h, (g) => {
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = fg; g.lineWidth = h * 0.045; g.strokeRect(h * 0.1, h * 0.1, w - h * 0.2, h - h * 0.2);
+  g.strokeStyle = INKL; g.lineWidth = h * 0.05; g.strokeRect(h * 0.025, h * 0.025, w - h * 0.05, h - h * 0.05);
+  let fs = h * 0.6; g.font = `bold ${fs}px ${SERIF}`;
+  while (g.measureText(text).width > w * 0.86 && fs > 8) { fs -= 2; g.font = `bold ${fs}px ${SERIF}`; }
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "rgba(0,0,0,0.45)"; g.fillText(text, w / 2 + fs * 0.04, h / 2 + fs * 0.07);
+  g.fillStyle = fg; g.fillText(text, w / 2, h / 2 + fs * 0.03);
+  g.lineWidth = Math.max(1.5, fs * 0.03); g.strokeStyle = INKL; g.strokeText(text, w / 2, h / 2 + fs * 0.03);
+});
+/** letters painted straight onto a wall (transparent background) */
+const paintedSignT = (text: string, col: string) => ctex("ch_psign" + text + col, 2048, 128, (g) => {
+  g.clearRect(0, 0, 2048, 128);
+  let fs = 104; g.font = `bold ${fs}px ${SERIF}`; while (g.measureText(text).width > 1960 && fs > 10) { fs -= 2; g.font = `bold ${fs}px ${SERIF}`; }
+  g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = col; g.fillText(text, 1024, 68);
+  g.lineWidth = 5; g.strokeStyle = INKL; g.strokeText(text, 1024, 68);
+});
+const roofT = () => ctex("ch_roof", 256, 256, (g, r) => {
+  g.fillStyle = "#5a5560"; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? "rgba(30,26,34,0.5)" : "rgba(150,140,150,0.45)"; g.fillRect(r() * 256, r() * 256, 2 + r() * 3, 2 + r() * 3); }
+  g.strokeStyle = "rgba(30,26,34,0.5)"; g.lineWidth = 2; for (let y = 0; y < 256; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
+});
+/** far facade tile = one bay x one storey (3.4 m): wall colour, one window with lintel; kind 1 = clapboard frame house */
+const farT = (col: string, kind: number) => ctex("ch_far" + col + kind, 128, 128, (g, r) => {
+  g.fillStyle = col; g.fillRect(0, 0, 128, 128);
+  if (kind === 1) { g.fillStyle = "rgba(0,0,0,0.16)"; for (let y = 4; y < 128; y += 9) g.fillRect(0, y, 128, 2); }
+  else for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(0,0,0,${0.05 + r() * 0.07})`; g.fillRect(r() * 128, r() * 128, 8, 3); }
+  g.fillStyle = kind === 1 ? "#f2ead8" : hexK(col, 0.5); g.fillRect(40, 22, 48, 82);
+  const gr = g.createLinearGradient(0, 26, 0, 100); gr.addColorStop(0, "#6c90c4"); gr.addColorStop(1, "#22305a");
+  g.fillStyle = gr; g.fillRect(45, 28, 38, 72); g.fillStyle = "#f2ead8"; g.fillRect(62, 28, 4, 72); g.fillRect(45, 62, 38, 4);
+  g.strokeStyle = INKL; g.lineWidth = 3; g.strokeRect(45, 28, 38, 72);
+  if (kind !== 1) { g.fillStyle = hexK(col, 0.55); g.fillRect(36, 14, 56, 9); }
+});
+/** 1861 US flag (34 stars) */
+const flagT = () => ctex("ch_flag", 512, 288, (g) => {
+  for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? "#f4efe4" : "#b8282c"; g.fillRect(0, (i * 288) / 13, 512, 288 / 13 + 1); }
+  g.fillStyle = "#24346a"; g.fillRect(0, 0, 210, 155);
+  g.fillStyle = "#f4efe4"; for (let j = 0; j < 5; j++) for (let i = 0; i < 7; i++) if (j * 7 + i < 34) { g.beginPath(); g.arc(16 + i * 29 + (j % 2) * 10, 16 + j * 30, 6, 0, 7); g.fill(); }
+  g.strokeStyle = INKL; g.lineWidth = 6; g.strokeRect(3, 3, 506, 282);
+});
+/** earth strata for a cut face: top of the canvas (v = 1) is just below the surface, 8 m deep in all */
+const strataT = () => ctex("ch_strata", 1024, 1024, (g, r) => {
+  const bands: [number, string][] = [[0, "#5a3e2c"], [0.15, "#a86a3a"], [0.4, "#d8b070"], [0.6, "#7f8aa0"], [1, "#6a7488"]];
+  for (let i = 0; i < bands.length - 1; i++) { g.fillStyle = bands[i][1]; g.fillRect(0, bands[i][0] * 1024, 1024, (bands[i + 1][0] - bands[i][0]) * 1024 + 1); }
+  for (let i = 0; i < 4; i++) { const y = [0.15, 0.4, 0.6, 0.85][i] * 1024; g.strokeStyle = INKL; g.lineWidth = 5; g.beginPath(); for (let x = 0; x <= 1024; x += 32) { const yy = y + Math.sin(x * 0.012 + i * 2) * 8; x ? g.lineTo(x, yy) : g.moveTo(x, yy); } g.stroke(); }
+  for (let i = 0; i < 260; i++) { const y = r() * 1024; g.fillStyle = y < 150 ? "rgba(30,20,14,0.5)" : `rgba(${200 + r() * 40},${180 + r() * 40},${150 + r() * 40},0.7)`; g.beginPath(); g.ellipse(r() * 1024, y, 4 + r() * 10, 3 + r() * 6, r() * 3, 0, 7); g.fill(); g.strokeStyle = "rgba(42,28,36,0.6)"; g.lineWidth = 2; g.stroke(); }
+  for (let i = 0; i < 18; i++) { g.strokeStyle = "rgba(60,40,24,0.7)"; g.lineWidth = 3; const x = r() * 1024; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 20, 50, x - 20, 90, x + 10, 140); g.stroke(); }
+  g.strokeStyle = "#d88a8a"; g.lineWidth = 7; g.lineCap = "round"; g.beginPath(); g.moveTo(300, 90); g.bezierCurveTo(320, 70, 350, 110, 380, 92); g.stroke();
+});
+/** fresh dirt fill: tan-brown with clods and stones (2.5 m period) */
+const fillT = () => ctex("ch_fill", 512, 512, (g, r) => {
+  g.fillStyle = "#9a6e48"; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 200; i++) { g.fillStyle = r() < 0.5 ? "rgba(70,46,30,0.35)" : "rgba(200,160,110,0.35)"; g.beginPath(); g.ellipse(r() * 512, r() * 512, 6 + r() * 20, 4 + r() * 12, r() * 3, 0, 7); g.fill(); }
+  for (let i = 0; i < 50; i++) { g.fillStyle = "#c8c0b0"; g.beginPath(); g.arc(r() * 512, r() * 512, 4 + r() * 6, 0, 7); g.fill(); g.strokeStyle = INKL; g.lineWidth = 2; g.stroke(); }
+  g.strokeStyle = "rgba(60,40,24,0.5)"; g.lineWidth = 3; for (let y = 64; y < 512; y += 128) { g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= 512; x += 32) g.lineTo(x, y + Math.sin(x * 0.03) * 6); g.stroke(); }
+});
+/** brick ring for the cut end of the sewer pipe (planar ring UVs: r 0.72..0.95 of 0.95) */
+const pipeRingT = () => ctex("ch_pipering", 512, 512, (g) => {
+  g.fillStyle = "#e9d3b4"; g.fillRect(0, 0, 512, 512);
+  const c = 256, ro = 256, ri = (256 * 0.72) / 0.95, rm = (ro + ri) / 2;
+  for (const [a0, a1] of [[ri, rm], [rm, ro]]) for (let k = 0; k < 30; k++) {
+    const t0 = (k / 30) * Math.PI * 2 + (a0 === ri ? 0 : 0.1), t1 = t0 + (Math.PI * 2) / 30 - 0.03;
+    g.fillStyle = hexK("#b8533a", ((k * 37) % 10) / 50 - 0.1); g.beginPath(); g.arc(c, c, a1 - 3, t0, t1); g.arc(c, c, a0 + 3, t1, t0, true); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(42,28,36,0.5)"; g.lineWidth = 2; g.stroke();
+  }
+  g.strokeStyle = INKL; g.lineWidth = 6; g.beginPath(); g.arc(c, c, ro - 3, 0, 7); g.stroke(); g.beginPath(); g.arc(c, c, ri + 2, 0, 7); g.stroke();
+});
+/** sleeping-car side: varnished maroon panels, gold pinstripes, a row of curtained windows, lettering */
+const carSideT = () => ctex("ch_carside", 2048, 384, (g, r) => {
+  g.fillStyle = "#6a2a22"; g.fillRect(0, 0, 2048, 384);
+  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(255,220,180,${0.03 + r() * 0.04})`; g.fillRect(r() * 2048, 0, 2 + r() * 6, 384); }
+  g.strokeStyle = "#e8b84a"; g.lineWidth = 4; g.strokeRect(20, 20, 2008, 344); g.strokeRect(34, 34, 1980, 316);
+  const n = 12;
+  for (let i = 0; i < n; i++) {
+    const x = 120 + i * 152, y = 110, w = 96, h = 120;
+    g.fillStyle = "#e8c070"; g.fillRect(x - 8, y - 8, w + 16, h + 16);
+    const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, "#6c90c4"); gr.addColorStop(1, "#22305a"); g.fillStyle = gr; g.fillRect(x, y, w, h);
+    g.fillStyle = i % 3 === 1 ? "#3a6a4a" : "#a8402a"; g.fillRect(x, y, w, h * (0.35 + (i % 2) * 0.25));
+    g.strokeStyle = INKL; g.lineWidth = 4; g.strokeRect(x, y, w, h);
+  }
+  g.fillStyle = "#e8b84a"; g.font = `bold 52px ${SERIF}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("SLEEPING CAR", 1024, 300);
+  g.lineWidth = 2.5; g.strokeStyle = INKL; g.strokeText("SLEEPING CAR", 1024, 300);
+  g.fillText("No. 9", 1024, 64); g.strokeText("No. 9", 1024, 64);
+});
+/** hotel key rack + pigeonholes behind the desk */
+const keyRackT = () => ctex("ch_keyrack", 512, 256, (g, r) => {
+  g.fillStyle = "#5a3a24"; g.fillRect(0, 0, 512, 256);
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 10; i++) {
+    const x = 10 + i * 50, y = 10 + j * 60; g.fillStyle = "#2a1a12"; g.fillRect(x, y, 42, 50);
+    if (r() < 0.6) { g.fillStyle = "#f4ecd8"; g.fillRect(x + 6, y + 24, 30, 22); }
+    if (r() < 0.7) { g.fillStyle = "#e8b84a"; g.fillRect(x + 18, y + 4, 5, 18); g.beginPath(); g.arc(x + 20, y + 6, 5, 0, 7); g.fill(); }
+    g.strokeStyle = INKL; g.lineWidth = 2; g.strokeRect(x, y, 42, 50);
+  }
+});
+const puddleT = () => ctex("ch_puddle", 256, 128, (g) => {
+  const gr = g.createLinearGradient(0, 0, 256, 128); gr.addColorStop(0, "#7d93ab"); gr.addColorStop(1, "#4a6280");
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 128); g.fillStyle = "rgba(255,255,255,0.3)"; g.beginPath(); g.ellipse(80, 44, 50, 8, -0.1, 0, 7); g.fill();
+});
+
+// ======================= materials =======================
+const brickM = (c: string) => lam("ch_brickM" + c, () => ({ map: brickT(c) }));
+const stoneM = (c: string) => lam("ch_stoneM" + c, () => ({ map: blocksT(c, 3, 6, "chst" + c) }));
+const plainM = (c: string) => lam("ch_plain" + c, () => ({ color: c }));
+const glassM = (v: number) => lam("ch_glassM" + v, () => ({ map: glassT(v) }));
+const doorM = (c: string) => lam("ch_doorM" + c, () => ({ map: doorT(c) }));
+const shopM = (k: number) => lam("ch_shopM" + (k % 8), () => ({ map: shopT(k % 8) }));
+const signM = (t: string, bg = "#1f3a30", fg = "#e8c25a", w = 1024, h = 128) => lam("ch_signM" + t + bg + fg + w, () => ({ map: signT(t, bg, fg, w, h) }));
+const mudM = () => lam("ch_mudM", () => ({ map: mudT() }));
+const deckM = () => lam("ch_deck", () => ({ map: planksT("#a87c52", 8, "chdeck") }));
+const beamM = () => lam("ch_beam", () => ({ map: planksT("#7a5638", 3, "chbeam") }));
+const darkWoodM = () => lam("ch_dwood", () => ({ map: planksT("#5a3a26", 5, "chdw") }));
+const boardM = (c = "#b08458") => lam("ch_boardM" + c, () => ({ map: boardsT(c) }));
+const roofM = () => lam("ch_roofM", () => ({ map: roofT() }));
+const ironM = () => lam("ch_iron", () => ({ color: "#2c323c" }));
+const earthM = () => lam("ch_earth", () => ({ map: paintedT("#6a4a34", "chearth") }));
+const TRIM = "#efe3c6", CAP = "#2f4a3e";
+
+// ======================= geometry helpers =======================
+/** box with world-anchored UVs (tile every t metres in the box's frame, continuous across neighbouring boxes) */
+const wbox = (b: Batch, m: THREE.Material, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, t = 1, mt?: THREE.Matrix4, bottom = false) => {
+  if (x0 > x1) [x0, x1] = [x1, x0]; if (y0 > y1) [y0, y1] = [y1, y0]; if (z0 > z1) [z0, z1] = [z1, z0];
+  const u = (v: number) => v / t, add = (g: THREE.BufferGeometry) => b.add(g, m, mt);
+  add(quad(V(x0, y0, z1), V(x1, y0, z1), V(x1, y1, z1), V(x0, y1, z1), u(x1), u(y1), u(x0), u(y0)));
+  add(quad(V(x1, y0, z0), V(x0, y0, z0), V(x0, y1, z0), V(x1, y1, z0), u(-x0), u(y1), u(-x1), u(y0)));
+  add(quad(V(x0, y0, z0), V(x0, y0, z1), V(x0, y1, z1), V(x0, y1, z0), u(z1), u(y1), u(z0), u(y0)));
+  add(quad(V(x1, y0, z1), V(x1, y0, z0), V(x1, y1, z0), V(x1, y1, z1), u(-z0), u(y1), u(-z1), u(y0)));
+  add(quad(V(x0, y1, z1), V(x1, y1, z1), V(x1, y1, z0), V(x0, y1, z0), u(x1), u(-z0), u(x0), u(-z1)));
+  if (bottom) add(quad(V(x0, y0, z0), V(x1, y0, z0), V(x1, y0, z1), V(x0, y0, z1), u(x1), u(z1), u(x0), u(z0)));
+};
+/** horizontal ground quad facing up, UVs by world x/z */
+const gquad = (b: Batch, m: THREE.Material, x0: number, x1: number, z0: number, z1: number, y: number, t: number, mt?: THREE.Matrix4) =>
+  b.add(quad(V(x0, y, z1), V(x1, y, z1), V(x1, y, z0), V(x0, y, z0), x1 / t, -z0 / t, x0 / t, -z1 / t), m, mt);
+/** vertical quad facing +z (front) in a frame, one image over w x h */
+const fquad = (b: Batch, m: THREE.Material, x0: number, y0: number, x1: number, y1: number, z: number, mt?: THREE.Matrix4) =>
+  b.add(quad(V(x0, y0, z), V(x1, y0, z), V(x1, y1, z), V(x0, y1, z)), m, mt);
+
+// ---------------- facades: walls built as piers / spandrels around real window openings ----------------
+type Win = { u: number; w: number; s: number; h: number; glass: THREE.Material | null; hood?: boolean; key?: boolean; sill?: boolean };
+type Row = { v0: number; v1: number; mat: THREE.Material; tile: number; wins: Win[] };
+const GD = 0.22; // glass set back from the wall face
+/** a wall in a local frame (face at z = 0 facing +z, u along +x, thickness T inward), from u0 to u1 */
+const facade = (b: Batch, mt: THREE.Matrix4, u0: number, u1: number, rows: Row[], trim: THREE.Material, T = 0.6) => {
+  for (const r of rows) {
+    const ws = r.wins.filter((w) => w.u - w.w / 2 > u0 + 0.05 && w.u + w.w / 2 < u1 - 0.05).sort((a, c) => a.u - c.u);
+    let u = u0;
+    for (const w of ws) {
+      const a = w.u - w.w / 2, c = w.u + w.w / 2, top = Math.min(w.s + w.h, r.v1);
+      if (a > u) wbox(b, r.mat, u, r.v0, -T, a, r.v1, 0, r.tile, mt);
+      if (w.s > r.v0) wbox(b, r.mat, a, r.v0, -T, c, w.s, 0, r.tile, mt);
+      if (top < r.v1) wbox(b, r.mat, a, top, -T, c, r.v1, 0, r.tile, mt, true);
+      if (w.glass) fquad(b, w.glass, a, w.s, c, top, -GD, mt);
+      if (w.sill !== false) wbox(b, trim, a - 0.08, w.s - 0.1, 0, c + 0.08, w.s + 0.02, 0.1, 1, mt);
+      if (w.hood) {
+        wbox(b, trim, a - 0.14, top, 0, c + 0.14, top + 0.24, 0.1, 1, mt);
+        wbox(b, trim, a - 0.2, top + 0.24, 0, c + 0.2, top + 0.31, 0.17, 1, mt);
+        if (w.key) wbox(b, trim, w.u - 0.12, top - 0.06, 0, w.u + 0.12, top + 0.3, 0.14, 1, mt);
+      }
+      u = c;
+    }
+    if (u < u1) wbox(b, r.mat, u, r.v0, -T, u1, r.v1, 0, r.tile, mt);
+  }
+};
+/** bracketed cornice along a wall frame: brackets, dentils, the projecting slab and a dark cap */
+const cornice = (b: Batch, mt: THREE.Matrix4, u0: number, u1: number, v: number, trim: THREE.Material, cap: THREE.Material, P = 0.85, step = 1.02) => {
+  for (let u = u0 + 0.4; u < u1 - 0.2; u += step) wbox(b, trim, u - 0.11, v - 0.72, 0, u + 0.11, v, P * 0.68, 1, mt, true);
+  for (let u = u0 + 0.15; u < u1 - 0.1; u += 0.3) wbox(b, trim, u - 0.07, v - 0.16, 0, u + 0.07, v, 0.12, 1, mt, true);
+  wbox(b, trim, u0 - 0.1, v - 0.1, 0, u1 + 0.1, v, 0.05, 1, mt);
+  wbox(b, trim, u0 - P, v, 0, u1 + P, v + 0.32, P, 1, mt, true);
+  wbox(b, cap, u0 - P - 0.08, v + 0.32, 0, u1 + P + 0.08, v + 0.46, P + 0.08, 1, mt);
+};
+
+// ---------------- jackscrews: crib + iron base (static), screw / head / bar / cap / packing (instanced, per frame) ----------------
+const screwGeo = (() => { let g: THREE.BufferGeometry | null = null; return () => g ??= new THREE.LatheGeometry(Array.from({ length: 27 }, (_, i) => new THREE.Vector2(i === 0 || i === 26 ? 0.001 : i % 2 ? 0.062 : 0.05, -0.375 + (i * 0.75) / 26)), 12); })();
+export class JackRig {
+  private ims: THREE.InstancedMesh[]; private pack: THREE.InstancedMesh; private base?: THREE.InstancedMesh; private ph: number[]; private o = new THREE.Object3D();
+  /** below = false: base fixed on its crib at baseTop, timber packing grows ON the cap (bars stay at chest height: the
+   *  hotel trench). below = true: packing grows UNDER the base from `floor` (the jack rides up under the beam, so it shows
+   *  in the gap of a raised building: the Lake St row, the cutaway). */
+  constructor(root: THREE.Object3D, b: Batch, private pts: [number, number][], private floor: number, private baseTop: number, seed = 1, private below = false) {
+    const r = rnd(seed), wood = beamM(), iron = metalM("#4a5262"), n = pts.length;
+    const base = new THREE.LatheGeometry([[0.001, 0], [0.2, 0], [0.19, 0.05], [0.11, 0.33], [0.095, 0.4], [0.001, 0.4]].map(([a, c]) => new THREE.Vector2(a, c)), 16);
+    this.ph = pts.map(() => Math.PI / 2 + (r() - 0.5) * 0.5);
+    if (!below) for (const [x, z] of pts) {
+      for (let y = floor, k = 0; y < baseTop - 0.45; y += 0.2, k++) {  // crib: crossed pairs of 0.2 m timbers
+        for (const s of [-0.28, 0.28]) k % 2 ? wbox(b, wood, x - 0.45, y, z + s - 0.1, x + 0.45, y + 0.2, z + s + 0.1, 1.2) : wbox(b, wood, x + s - 0.1, y, z - 0.45, x + s + 0.1, y + 0.2, z + 0.45, 1.2);
+      }
+      b.add(base, iron, mat4(x, baseTop - 0.4, z));
+    }
+    const mk = (g: THREE.BufferGeometry, m: THREE.Material, c: number) => { const im = new THREE.InstancedMesh(g, m, c); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; root.add(im); return im; };
+    this.ims = [mk(screwGeo(), metalM("#8a90a0"), n), mk(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 12), iron, n),
+      mk(new THREE.CylinderGeometry(0.022, 0.022, 1.5, 6).rotateZ(Math.PI / 2), metalM("#3a3e48"), n), mk(new THREE.BoxGeometry(0.26, 0.05, 0.26), iron, n)];
+    if (below) this.base = mk(base, iron, n);
+    this.pack = mk(new THREE.BoxGeometry(below ? 0.5 : 0.34, 0.28, below ? 0.5 : 0.34), wood, n * 12);
+  }
+  /** Yb = world y of the beam underside above every jack; turn = head + bar rotation (rad) */
+  set(Yb: number, turn: number) {
+    const o = this.o, NP = 12;
+    let bt = this.baseTop, n: number, e: number;
+    if (this.below) { n = clamp(Math.floor((Yb - this.floor - 0.4 - 0.31) / 0.28), 0, NP); bt = this.floor + n * 0.28 + 0.4; e = Math.max(0.05, Yb - bt - 0.19); }
+    else { n = clamp(Math.floor((Yb - bt - 0.31) / 0.28), 0, NP); e = Math.max(0.05, Yb - bt - 0.19 - n * 0.28); }
+    const [screw, head, bar, cap] = this.ims;
+    this.pts.forEach(([x, z], i) => {
+      const a = turn + this.ph[i];
+      o.position.set(x, bt + e - 0.375, z); o.rotation.set(0, a, 0); o.updateMatrix(); screw.setMatrixAt(i, o.matrix);
+      o.position.y = bt + e + 0.07; o.updateMatrix(); head.setMatrixAt(i, o.matrix); bar.setMatrixAt(i, o.matrix);
+      o.position.y = bt + e + 0.165; o.rotation.set(0, 0, 0); o.updateMatrix(); cap.setMatrixAt(i, o.matrix);
+      if (this.base) { o.position.y = bt - 0.4; o.updateMatrix(); this.base.setMatrixAt(i, o.matrix); }
+      for (let k = 0; k < n; k++) {
+        o.position.set(x, this.below ? this.floor + 0.14 + k * 0.28 : bt + e + 0.19 + 0.14 + k * 0.28, z);
+        o.rotation.set(0, k % 2 ? Math.PI / 2 : 0.08, 0); o.updateMatrix(); this.pack.setMatrixAt(i * NP + k, o.matrix);
+      }
+      o.scale.set(0, 0, 0); o.updateMatrix(); for (let k = n; k < NP; k++) this.pack.setMatrixAt(i * NP + k, o.matrix); o.scale.set(1, 1, 1);
+    });
+    for (const im of [...this.ims, this.pack, ...(this.base ? [this.base] : [])]) im.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// ---------------- the front stoop: n treads whose risers stretch to the door (the hook's "steeper steps") ----------------
+export class Steps {
+  private parts: { m: THREE.Mesh; k: number; kind: "tread" | "nose" | "cheek" | "post" }[] = [];
+  private rails: THREE.Mesh[] = [];
+  readonly g = new THREE.Group();
+  constructor(parent: THREE.Object3D, private base: number, private W = 2.0, private N = 4, private D = 0.4, private P = 0.8) {
+    parent.add(this.g);
+    const st = lam("ch_stepStone", () => ({ map: rep(blocksT("#e6d8bc", 2, 2, "chstep"), 1, 1) })), cheek = stoneM("#d9c9a8"), iron = metalM("#262a34");
+    const unit = () => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    for (let k = 0; k <= N; k++) {
+      const z0 = k < N ? P + (N - 1 - k) * D : 0, z1 = k < N ? z0 + D : P;
+      const t = M(unit(), st); t.scale.set(2 * W, 1, z1 - z0); t.position.set(0, base, (z0 + z1) / 2); this.g.add(t); this.parts.push({ m: t, k, kind: "tread" });
+      const n = M(new THREE.BoxGeometry(2 * W + 0.06, 0.05, 0.08), st); n.position.set(0, 0, z1 + 0.02); this.g.add(n); this.parts.push({ m: n, k, kind: "nose" });
+      for (const s of [-1, 1]) {
+        const c = M(unit(), cheek); c.scale.set(0.3, 1, z1 - z0); c.position.set(s * (W + 0.15), base, (z0 + z1) / 2); this.g.add(c); this.parts.push({ m: c, k, kind: "cheek" });
+        const p = M(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 6).translate(0, 0.45, 0), iron); p.position.set(s * (W + 0.15), 0, (z0 + z1) / 2); this.g.add(p); this.parts.push({ m: p, k, kind: "post" });
+      }
+    }
+    for (const s of [-1, 1]) { const r = M(new THREE.CylinderGeometry(0.035, 0.035, 1, 8).translate(0, 0.5, 0), iron); r.position.x = s * (W + 0.15); this.g.add(r); this.rails.push(r); }
+  }
+  /** H = world y of the top platform (the door threshold) */
+  set(H: number) {
+    const lv = (k: number) => this.base + ((H - this.base) * (k + 1)) / (this.N + 1);
+    for (const { m, k, kind } of this.parts) {
+      const y = lv(k);
+      if (kind === "tread") m.scale.y = Math.max(0.01, y - this.base);
+      else if (kind === "nose") m.position.y = y - 0.025;
+      else if (kind === "cheek") m.scale.y = Math.max(0.01, y - this.base + 0.32);
+      else m.position.y = y + 0.32;
+    }
+    const z0 = this.P + (this.N - 0.5) * this.D, y0 = lv(0) + 1.22, z1 = this.P / 2, y1 = lv(this.N) + 1.22;
+    for (const r of this.rails) {
+      r.position.set(r.position.x, y0, z0);
+      const L = Math.hypot(z1 - z0, y1 - y0); r.scale.set(1, L, 1); r.rotation.set(Math.atan2(z1 - z0, y1 - y0), 0, 0);
+    }
+  }
+}
+
+// ---------------- brick commercial kit (1850s-60s): shopfront, hooded windows, cornice, parapet ----------------
+export type Shop = { x: number; z: number; yaw: number; w: number; d?: number; base?: number; floors: number; brick: string; trim?: string;
+  sign?: string; signBg?: string; signFg?: string; awning?: [string, string]; seed: number; hotel?: boolean; doorU?: number; wallBot?: number };
+const SH = 4.6, ST = 3.4;
+/** one building into Batch b (front face at local z = 0 facing +z after yaw; origin = front-left corner seen from outside,
+ *  at y = base). Returns the door u (local) and the top height. Signs as separate meshes into `root`. */
+export const shopBlock = (b: Batch, root: THREE.Object3D, s: Shop) => {
+  const r = rnd(s.seed * 7 + 3), base = s.base ?? 0, d = s.d ?? 18, w = s.w, mt = mat4(s.x, base, s.z, s.yaw), vb = s.wallBot ?? -0.1;
+  const trim = plainM(s.trim ?? TRIM), brick = brickM(s.brick), cap = plainM(CAP);
+  const nb = Math.max(2, Math.round(w / 3.2)), bw = w / nb, top = SH + (s.floors - 1) * ST;
+  const doorI = s.doorU !== undefined ? Math.min(nb - 1, Math.floor(s.doorU / bw)) : Math.floor(nb / 2), doorU = (doorI + 0.5) * bw;
+  const rows: Row[] = [];
+  const gw: Win[] = [];
+  for (let i = 0; i < nb; i++) {
+    const u = (i + 0.5) * bw;
+    if (i === doorI) gw.push({ u, w: s.hotel ? 2.0 : 1.4, s: s.hotel ? 0.8 : 0.35, h: s.hotel ? 2.7 : 2.9, glass: doorM(s.hotel ? "#2f4a3e" : ["#2f4a3e", "#6a2a22", "#3a3a52"][s.seed % 3]), sill: false });
+    else if (s.hotel) gw.push({ u, w: 1.6, s: 1.4, h: 2.8, glass: glassM(1 + (i % 2)), hood: true });
+    else gw.push({ u, w: bw - 0.55, s: 0.85, h: 2.65, glass: shopM(s.seed + i), sill: false });
+  }
+  rows.push({ v0: vb, v1: SH, mat: s.hotel ? stoneM("#e6d8bc") : brick, tile: s.hotel ? 2.4 : 1.6, wins: gw });
+  for (let k = 0; k < s.floors - 1; k++) {
+    const v = SH + k * ST, hh = k === s.floors - 2 ? 1.7 : 2.05;
+    rows.push({ v0: v, v1: v + ST, mat: brick, tile: 1.6, wins: Array.from({ length: nb }, (_, i) => ({ u: (i + 0.5) * bw, w: 1.1, s: v + 0.8, h: hh, glass: glassM([0, 1, 2, 0, 4][(i * 3 + k + s.seed) % 5]), hood: true, key: (s.seed + k) % 2 === 0 })) });
+  }
+  rows.push({ v0: top, v1: top + 1.5, mat: brick, tile: 1.6, wins: [] });
+  facade(b, mt, 0, w, rows, trim);
+  wbox(b, brick, 0, vb, -d, w, top + 0.95, -0.6, 1.6, mt);                      // body
+  wbox(b, roofM(), 0.3, top + 0.9, -d + 0.3, w - 0.3, top + 0.96, -0.9, 6, mt);  // roof
+  wbox(b, brick, 0, top + 0.95, -d, 0.35, top + 1.5, -0.6, 1.6, mt); wbox(b, brick, w - 0.35, top + 0.95, -d, w, top + 1.5, -0.6, 1.6, mt); // side parapets
+  wbox(b, trim, -0.05, SH - 0.2, 0, w + 0.05, SH, 0.14, 1, mt);                 // string course
+  cornice(b, mt, 0, w, top + 0.75, trim, cap, 0.7, 0.9);
+  wbox(b, cap, -0.05, top + 1.5, -0.6, w + 0.05, top + 1.62, 0.08, 1, mt);      // parapet coping
+  if (!s.hotel) {
+    for (let i = 0; i <= nb; i++) wbox(b, plainM("#2e3b36"), i * bw - 0.17, 0.0, 0, i * bw + 0.17, 3.6, 0.16, 1, mt); // iron pilasters
+    wbox(b, plainM("#2e3b36"), -0.05, 3.5, 0, w + 0.05, 3.62, 0.2, 1, mt);
+  }
+  if (base > 0.01) { // new-grade building: stone foundation down to the old street, a basement door + windows
+    wbox(b, stoneM("#b8ab94"), 0, -base, -d, w, 0, 0, 2.4, mt);
+    for (let i = 0; i < nb; i++) fquad(b, plainM(i === doorI ? "#3a2a24" : "#24283a"), (i + 0.5) * bw - 0.5, -base + (i === doorI ? 0 : 0.9), (i + 0.5) * bw + 0.5, -base + (i === doorI ? 1.9 : 1.7), 0.01, mt);
+  }
+  if (s.sign) {
+    const sw = s.hotel ? Math.min(w - 1, 9) : w - 0.8, sg = M(new THREE.PlaneGeometry(sw, 0.72), signM(s.sign, s.signBg, s.signFg, 1024, Math.round(1024 * 0.72 / sw)));
+    const sx = s.hotel ? doorU : w / 2; sg.applyMatrix4(mt.clone().multiply(mat4(sx, 3.98, 0.13))); sg.castShadow = false; root.add(sg);
+    wbox(b, plainM("#22282a"), sx - sw / 2 - 0.08, 3.56, 0, sx + sw / 2 + 0.08, 4.4, 0.12, 1, mt);
+  }
+  if (s.awning) { // a striped canvas awning over the shop windows on iron rods
+    const aw = lam("ch_awn" + s.awning.join(""), () => ({ map: blocksT(s.awning![0], 6, 1, "awn"), side: THREE.DoubleSide })), sv = lam("ch_awv" + s.awning.join(""), () => ({ color: s.awning![1] }));
+    b.add(quad(V(0.2, 2.85, 1.8), V(w - 0.2, 2.85, 1.8), V(w - 0.2, 3.45, 0.05), V(0.2, 3.45, 0.05), 1, 1), aw, mt);
+    wbox(b, sv, 0.2, 2.62, 1.76, w - 0.2, 2.86, 1.84, 1, mt);
+    for (const u of [0.4, w - 0.4]) wbox(b, ironM(), u - 0.02, 2.8, 0, u + 0.02, 2.86, 1.8, 1, mt);
+  }
+  void r;
+  return { doorU, top, mt };
+};
+
+// ---------------- street furniture ----------------
+const gasLamp = (b: Batch, glow: THREE.Object3D, x: number, y: number, z: number) => {
+  const ir = ironM();
+  wbox(b, ir, x - 0.16, y, z - 0.16, x + 0.16, y + 0.45, z + 0.16);
+  b.add(new THREE.CylinderGeometry(0.05, 0.07, 2.7, 8).translate(x, y + 1.8, z), ir);
+  wbox(b, ir, x - 0.32, y + 2.75, z - 0.03, x + 0.32, y + 2.8, z + 0.03);
+  b.add(new THREE.ConeGeometry(0.28, 0.24, 4).rotateY(Math.PI / 4).translate(x, y + 3.62, z), ir);
+  b.add(new THREE.CylinderGeometry(0.12, 0.06, 0.1, 8).translate(x, y + 3.05, z), ir);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) wbox(b, ir, x + dx * 0.17 - 0.015, y + 3.1, z + dz * 0.17 - 0.015, x + dx * 0.17 + 0.015, y + 3.5, z + dz * 0.17 + 0.015);
+  b.add(new THREE.BoxGeometry(0.3, 0.38, 0.3).translate(x, y + 3.3, z), lam("ch_lampglass", () => ({ color: "#f4e6c0" })));
+  const gl = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.39, 0.31), GLOW_WIN); gl.position.set(x, y + 3.3, z); glow.add(gl);
+  flame(glow, x, y + 3.28, z, 1.6);
+};
+const wheelGeo = (R: number) => {
+  const parts: THREE.BufferGeometry[] = [new THREE.TorusGeometry(R, 0.045, 6, 28), new THREE.CylinderGeometry(0.09, 0.09, 0.2, 10).rotateX(Math.PI / 2)];
+  for (let i = 0; i < 12; i++) parts.push(new THREE.BoxGeometry(0.03, R, 0.03).translate(0, R / 2, 0).rotateZ((i / 12) * Math.PI * 2));
+  return parts;
+};
+const addWheel = (b: Batch, m: THREE.Material, R: number, mt: THREE.Matrix4) => { for (const g of wheelGeo(R)) b.add(g, m, mt); };
+/** a 4-wheeled carriage (black lacquer, yellow wheels), facing +x */
+const carriage = (root: THREE.Object3D, x: number, z: number, yaw: number) => {
+  const g = new THREE.Group(), b = new Batch(), body = glazeM("#1e2230"), wh = lam("ch_wheelY", () => ({ color: "#d8a030" })), ir = ironM();
+  b.add(new THREE.BoxGeometry(2.0, 1.25, 1.5).translate(0, 1.55, 0), body);
+  b.add(new THREE.BoxGeometry(2.2, 0.12, 1.65).translate(0, 2.24, 0), body);
+  for (const s of [-1, 1]) b.add(new THREE.PlaneGeometry(0.7, 0.55).translate(0.3, 1.75, 0).rotateY(s < 0 ? Math.PI : 0).translate(0, 0, s * 0.76), glassM(4));
+  b.add(new THREE.BoxGeometry(0.7, 0.5, 1.4).translate(1.55, 1.25, 0), body);
+  b.add(new THREE.BoxGeometry(3.6, 0.08, 0.08).translate(3.4, 0.9, 0.55), darkWoodM()); b.add(new THREE.BoxGeometry(3.6, 0.08, 0.08).translate(3.4, 0.9, -0.55), darkWoodM());
+  for (const [wx, R] of [[-0.75, 0.62], [1.3, 0.5]] as [number, number][]) for (const s of [-1, 1]) addWheel(b, wh, R, mat4(wx, R, s * 0.85));
+  b.add(new THREE.BoxGeometry(2.4, 0.08, 0.08).translate(0.3, 0.75, 0), ir);
+  b.build(g); g.position.set(x, 0, z); g.rotation.y = yaw; root.add(g); return g;
+};
+/** an open freight wagon loaded with sacks and barrels, facing +x (its wheels sink with STORY.CHI.wagonSink) */
+const wagon = (root: THREE.Object3D, x: number, z: number, yaw: number) => {
+  const g = new THREE.Group(), b = new Batch(), wood = lam("ch_wagonW", () => ({ map: planksT("#a8603a", 4, "wag") })), wh = lam("ch_wheelR", () => ({ color: "#b8402e" }));
+  b.add(new THREE.BoxGeometry(3.6, 0.12, 1.5).translate(0, 1.0, 0), wood);
+  for (const s of [-1, 1]) { b.add(new THREE.BoxGeometry(3.6, 0.55, 0.08).translate(0, 1.33, s * 0.74), wood); b.add(new THREE.BoxGeometry(0.08, 0.55, 1.5).translate(s * 1.78, 1.33, 0), wood); }
+  b.add(new THREE.BoxGeometry(3.0, 0.07, 0.07).translate(3.2, 0.75, 0), darkWoodM());
+  for (const [wx, R] of [[-1.1, 0.72], [1.15, 0.55]] as [number, number][]) for (const s of [-1, 1]) addWheel(b, wh, R, mat4(wx, R, s * 0.86));
+  b.build(g);
+  for (const [sx, sz] of [[-0.9, 0.3], [-0.3, -0.3], [0.5, 0.2]]) { const s = sack(1.1, "#d8c090"); s.position.set(sx, 1.06, sz); g.add(s); }
+  const br = barrel(0.8); br.position.set(1.1, 1.06, -0.2); g.add(br);
+  g.position.set(x, 0, z); g.rotation.y = yaw; root.add(g); return g;
+};
+
+// ======================= the street: Lake St & Dearborn, 1861 =======================
+export const streetSet = (c: SetCtx): SetHooks => {
+  const R = c.root, G = c.glow, NG = STORY.NEW_GRADE, DK = CHI_GEO.DECK;
+  const b = new Batch();          // static world
+  const hotelG = new THREE.Group(), hb = new Batch(), hotelGlow = new THREE.Group(); R.add(hotelG); G.add(hotelGlow);
+  const rowG = new THREE.Group(), rb = new Batch(); R.add(rowG);
+  const brick = brickM("#b8533a"), stone = stoneM("#e6d8bc"), trim = plainM(TRIM), cap = plainM(CAP);
+  const mud = mudM(), deck = deckM(), beam = beamM();
+
+  // ---------------- ground (mud, holes for the trench and the row pit) ----------------
+  const GX0 = -222, GX1 = 470, GZ0 = -480, GZ1 = 480, T = CHI_GEO.TRENCH;
+  for (const [x0, x1, z0, z1] of [[GX0, GX1, GZ0, T.z0], [GX0, GX1, T.z1, GZ1], [GX0, T.x0, T.z0, T.z1], [T.x1, 170, T.z0, T.z1], [268, GX1, T.z0, T.z1],
+    [170, 268, T.z0, -0.8], [170, 268, 1.6, T.z1]]) gquad(b, mud, x0, x1, z0, z1, 0, 14);
+
+  // ---------------- the Tremont House (one group, lifted per frame) ----------------
+  const L = 52, NB = 17, bw = L / NB, UH = [2.3, 2.3, 2.1, 2.1, 1.7], FL = CHI_GEO.UPPER, LOBBY = [5, 6, 7, 9, 10, 11];
+  const hotelFace = (mt: THREE.Matrix4, len: number, nb: number, u0: number, u1: number, front: boolean, seed: number) => {
+    const w = len / nb, rows: Row[] = [];
+    rows.push({ v0: -0.3, v1: 6.0, mat: stone, tile: 2.4, wins: Array.from({ length: nb }, (_, i): Win => front && i === 8
+      ? { u: (i + 0.5) * w, w: 2.1, s: 0.8, h: 3.7, glass: doorM("#2f4a3e"), sill: false }
+      : { u: (i + 0.5) * w, w: 1.9, s: 1.4, h: 3.5, glass: front && LOBBY.includes(i) ? null : glassM(1 + ((i + seed) % 3 === 0 ? 1 : 0)), hood: true, key: true }) });
+    FL.forEach((f, k) => rows.push({ v0: f, v1: k < 4 ? FL[k + 1] : 24.5, mat: brick, tile: 1.6,
+      wins: Array.from({ length: nb }, (_, i) => ({ u: (i + 0.5) * w, w: 1.25, s: f + 0.75, h: UH[k], glass: glassM([0, 1, 2, 0, 3, 1, 4][(i * 5 + k * 3 + seed) % 7]), hood: true, key: true })) }));
+    rows.push({ v0: 24.5, v1: 26.6, mat: brick, tile: 1.6, wins: [] });
+    facade(hb, mt, u0, u1, rows, trim);
+    wbox(hb, trim, u0 - 0.02, 5.85, 0, u1 + 0.02, 6.12, 0.16, 1, mt);                 // string course over the stone floor
+    wbox(hb, trim, u0 - 0.02, 24.45, 0, u1 + 0.02, 24.6, 0.08, 1, mt);
+    cornice(hb, mt, u0, u1, 25.5, trim, cap);
+    wbox(hb, cap, u0 - 0.05, 26.6, -0.6, u1 + 0.05, 26.74, 0.08, 1, mt);              // parapet coping
+    for (const qu of front || u0 < 1 ? [u0, u1 - 0.9] : []) for (let v = 6.1, k = 0; v < 24.3; v += 0.9, k++) wbox(hb, trim, qu + (k % 2 && qu > u0 ? 0.3 : 0), v, 0, qu + (k % 2 && qu <= u0 ? 0.6 : 0.9), v + 0.45, 0.05, 1, mt);
+  };
+  hotelFace(mat4(-26, 0, 0), L, NB, 0, L, true, 1);                    // Lake St front (faces +z)
+  hotelFace(mat4(26, 0, 0, Math.PI / 2), 40, 13, 0.6, 39.4, false, 2);  // Dearborn side (faces +x)
+  hotelFace(mat4(-26, 0, -40, -Math.PI / 2), 40, 13, 0.6, 39.4, false, 3);
+  hotelFace(mat4(26, 0, -40, Math.PI), L, NB, 0, L, false, 4);
+  wbox(hb, roofM(), -25.4, 25.4, -39.4, 25.4, 25.7, -0.6, 6);
+  for (const [x, z] of [[-20, -6], [-8, -6], [8, -6], [20, -6], [-20, -34], [-6, -34], [6, -34], [20, -34], [-14, -20], [14, -20]]) {
+    wbox(hb, brick, x - 0.6, 25.7, z - 0.6, x + 0.6, 28.4, z + 0.6, 1.6); wbox(hb, cap, x - 0.72, 28.4, z - 0.72, x + 0.72, 28.6, z + 0.72);
+  }
+  // raised centre panel + flag
+  wbox(hb, brick, -6, 26.6, -0.6, 6, 28.2, 0, 1.6); wbox(hb, cap, -6.1, 28.2, -0.7, 6.1, 28.38, 0.1);
+  hb.add(tri(V(-6.1, 28.38, 0.1), V(6.1, 28.38, 0.1), V(0, 29.6, 0.1)), trim);
+  hb.add(new THREE.CylinderGeometry(0.06, 0.09, 8, 8).translate(0, 32.3, -1.2), plainM("#f4efe4"));
+  const flagGeo = new THREE.PlaneGeometry(3.4, 1.9, 12, 1); { const p = flagGeo.attributes.position; for (let i = 0; i < p.count; i++) { const u = (p.getX(i) + 1.7) / 3.4; p.setZ(i, Math.sin(u * 7) * 0.18 * u); } flagGeo.computeVertexNormals(); }
+  const flag = M(flagGeo.translate(1.75, 0, 0), lam("ch_flagM", () => ({ map: flagT(), side: THREE.DoubleSide }))); flag.position.set(0.06, 35.2, -1.2); flag.rotation.y = 0.3; hotelG.add(flag);
+  // the signboard over the ground floor + painted frieze letters on both street faces
+  const sign = M(new THREE.PlaneGeometry(16, 0.84), signM("TREMONT HOUSE", "#1f3a30", "#f0c85a", 2048, 108)); sign.position.set(0, 5.42, 0.125); hotelG.add(sign);
+  wbox(hb, plainM("#1a2420"), -8.12, 4.96, 0, 8.12, 5.88, 0.12);
+  const fr = lam("ch_frieze", () => ({ map: paintedSignT("TREMONT HOUSE", "#f4ead2"), transparent: true, alphaTest: 0.35 }));
+  const fz = new THREE.Mesh(new THREE.PlaneGeometry(30, 0.82), fr); fz.position.set(26.012, 24.0, -20); fz.rotation.y = Math.PI / 2; hotelG.add(fz);
+  // entrance canopy on iron brackets + two door lanterns
+  wbox(hb, trim, -2.2, 4.55, 0, 2.2, 4.8, 1.05); wbox(hb, cap, -2.3, 4.8, 0, 2.3, 4.92, 1.15);
+  for (const s of [-1, 1]) { wbox(hb, ironM(), s * 2.0 - 0.03, 3.9, 0, s * 2.0 + 0.03, 4.55, 0.95); hotelG.add(lantern(hotelGlow, s * 1.55, 3.55, 0.22)); }
+  // ground slab, sill beams + needles over the trench (the jacks push these)
+  wbox(hb, beam, -25.4, 0.45, -8.0, 25.4, 0.8, -0.6, 1.2, undefined, true);
+  for (const z of T.rows) wbox(hb, beam, -25.3, -0.55, z - 0.22, 25.3, -0.1, z + 0.22, 1.2, undefined, true);
+  for (let x = -24; x <= 24; x += 3) wbox(hb, beam, x - 0.15, -0.1, -8.0, x + 0.15, 0.45, -0.3, 1.2, undefined, true);
+
+  // ---------------- the lobby / dining room behind bays 5-7 and 9-11 (hotel local, floor 0.8) ----------------
+  {
+    const { x0, x1, z0, z1 } = CHI_GEO.LOBBY, F = 0.8, C = 5.7, lb = hb;
+    gquad(lb, lam("ch_lobbyCarpet", () => ({ map: carpetT("#7a1f2a", "#1f3a6a", "#e8b84a", "chlob") })), x0, x1, z0, z1, F + 0.002, 3);
+    const dam = lam("ch_lobbyDamask", () => ({ map: damaskT("#8a3a2e", "#e0b050", "chlob") })), wain = darkWoodM();
+    lb.add(quad(V(x0, F, z0), V(x1, F, z0), V(x1, C, z0), V(x0, C, z0), (x1 - x0) / 2.4, (C - F) / 2.4), dam); wbox(lb, wain, x0, F, z0, x1, F + 1.1, z0 + 0.06, 1.5); wbox(lb, trim, x0, F + 1.1, z0, x1, F + 1.18, z0 + 0.1);
+    for (const [x, s] of [[x0, 1], [x1, -1]] as [number, number][]) { lb.add(quad(V(x, F, s > 0 ? z1 : z0), V(x, F, s > 0 ? z0 : z1), V(x, C, s > 0 ? z0 : z1), V(x, C, s > 0 ? z1 : z0), 3, 2.4), dam); wbox(lb, wain, x - 0.03 * s, F, z0, x + 0.03 * s, F + 1.1, z1, 1.5); }
+    lb.add(quad(V(x0, C, z0), V(x1, C, z0), V(x1, C, z1), V(x0, C, z1), 4, 2), plainM("#efe3c8"));
+    for (let x = x0 + 1.5; x < x1; x += 3) wbox(lb, trim, x - 0.15, C - 0.3, z0, x + 0.15, C, z1);
+    // round dining tables with cloths, plates, chairs (x < -1.4)
+    const cloth = plainM("#f6f1e6"), bent = plainM("#4a2a1c"), plate = glazeM("#f4f0e8");
+    for (const [tx, tz] of [[-8.6, -2.6], [-5.6, -5.2], [-3.0, -2.5], [-8.8, -6.3]]) {
+      lb.add(new THREE.CylinderGeometry(0.62, 0.7, 0.72, 20).translate(tx, F + 0.36, tz), cloth);
+      for (let k = 0; k < 3; k++) { const a = k * 2.1 + tx; hotelG.add(M(new THREE.CylinderGeometry(0.13, 0.11, 0.02, 16), plate, tx + Math.cos(a) * 0.38, F + 0.73, tz + Math.sin(a) * 0.38)); }
+      hotelG.add(M(new THREE.CylinderGeometry(0.04, 0.06, 0.22, 10), glazeM("#3a7a5a"), tx, F + 0.83, tz));
+      for (const a of [0.6, 3.6]) { const cx = tx + Math.cos(a) * 0.95, cz = tz + Math.sin(a) * 0.95;
+        lb.add(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 14).translate(cx, F + 0.46, cz), bent);
+        for (const [dx, dz] of [[-0.14, -0.14], [0.14, -0.14], [0.14, 0.14], [-0.14, 0.14]]) lb.add(new THREE.CylinderGeometry(0.018, 0.018, 0.46, 5).translate(cx + dx, F + 0.23, cz + dz), bent);
+        lb.add(new THREE.TorusGeometry(0.2, 0.02, 5, 14, Math.PI).translate(0, 0.0, 0).rotateY(-a + Math.PI / 2).translate(cx + Math.cos(a) * 0.18, F + 0.72, cz + Math.sin(a) * 0.18), bent); }
+    }
+    // the front desk, register, bell; key rack, clock and portraits behind
+    wbox(lb, darkWoodM(), 3, F, -5.8, 8.4, F + 1.1, -5.0, 1); wbox(lb, plainM("#efe7d6"), 2.92, F + 1.1, -5.88, 8.48, F + 1.16, -4.92);
+    for (let x = 3.4; x < 8.2; x += 1.1) wbox(lb, wain, x, F + 0.2, -5.0, x + 0.8, F + 0.9, -4.97, 1);
+    lb.add(new THREE.BoxGeometry(0.6, 0.06, 0.42).translate(5.0, F + 1.19, -5.4), plainM("#f6f0e0")); lb.add(new THREE.BoxGeometry(0.62, 0.03, 0.44).translate(5.0, F + 1.165, -5.4), plainM("#6a2a22"));
+    hotelG.add(M(new THREE.SphereGeometry(0.07, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), metalM("#e8b84a"), 6.6, F + 1.16, -5.3));
+    const kr = M(new THREE.PlaneGeometry(4.4, 2.2), lam("ch_keyrackM", () => ({ map: keyRackT() }))); kr.position.set(5.7, F + 2.3, z0 + 0.08); hotelG.add(kr);
+    wallArt(hotelG, "clock", [5.7, F + 4.1, z0 + 0.08], 0.8, 0.8, 0, 3);
+    wallArt(hotelG, "portrait", [-6.2, F + 2.9, z0 + 0.08], 1.0, 1.3, 0, 4); wallArt(hotelG, "portrait", [-2.6, F + 2.9, z0 + 0.08], 0.9, 1.2, 0, 5);
+    wallArt(hotelG, "poster", [x0 + 0.08, F + 2.4, -4.2], 0.9, 1.2, Math.PI / 2, 6);
+    for (const [px, pz] of [[1.8, -7.3], [-10, -7.3], [9.9, -1.4]]) { const p = plant(1.5, "#c87a3a"); p.position.set(px, F, pz); hotelG.add(p); }
+    hotelG.add(M(new THREE.LatheGeometry([[0.001, 0], [0.16, 0], [0.2, 0.12], [0.12, 0.2], [0.17, 0.28], [0.001, 0.28]].map(([a, c]) => new THREE.Vector2(a, c)), 16), metalM("#c89a3a"), 2.4, F, -4.2));
+    for (const cx of [-4.6, 4.6]) { // cast-iron columns
+      lb.add(new THREE.CylinderGeometry(0.16, 0.2, C - F, 14).translate(cx, (C + F) / 2, -4.0), plainM("#efe3c8"));
+      lb.add(new THREE.BoxGeometry(0.55, 0.2, 0.55).translate(cx, F + 0.1, -4.0), trim); lb.add(new THREE.BoxGeometry(0.6, 0.22, 0.6).translate(cx, C - 0.11, -4.0), trim);
+    }
+    for (let k = 0; k < 6; k++) wbox(lb, darkWoodM(), 8.9, F + k * 0.3, -7.9 + k * 0.45, 10.6, F + (k + 1) * 0.3, -7.45 + k * 0.45, 1); // stair
+    // gas chandeliers: brass ring, globes that stay lit (warm basic), a chain
+    const brass = metalM("#e0b050"), globe = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.3, 0.8) });
+    for (const cx of [-6.5, 0, 6.5]) {
+      hotelG.add(M(new THREE.TorusGeometry(0.55, 0.035, 6, 24).rotateX(Math.PI / 2), brass, cx, C - 1.1, -3.6));
+      hotelG.add(M(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 5), brass, cx, C - 0.55, -3.6));
+      for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; hotelG.add(M(new THREE.SphereGeometry(0.08, 10, 8), globe, cx + Math.cos(a) * 0.55, C - 0.98, -3.6 + Math.sin(a) * 0.55)); }
+    }
+    const pl = new THREE.PointLight("#ffd9a0", 6, 7.5, 2); pl.position.set(0, 4.6, -4.0); hotelG.add(pl);
+  }
+  // trench lanterns (hang from the needles, lift with the hotel; glass + point lights only under "interior")
+  for (const x of [-16, 0, 16]) for (const z of [-1.8, -4.8]) {
+    hotelG.add(lantern(hotelGlow, x, -0.75, z));
+    hb.add(new THREE.CylinderGeometry(0.01, 0.01, 0.75, 4).translate(x, 0.05, z), ironM());
+    const p = new THREE.PointLight("#ffc070", 4.0, 9, 2); p.position.set(x, -0.5, z); hotelGlow.add(p);
+  }
+
+  // ---------------- the covered trench (static) ----------------
+  {
+    const ear = earthM(), sheet = boardM("#8a6a4a");
+    gquad(b, mudM(), T.x0, T.x1, T.z0, T.z1, T.floor, 9);
+    for (const z of [1.8, -1.8, -4.8]) gquad(b, lam("ch_trenchFloor", () => ({ map: planksT("#6a5040", 3, "chtf") })), T.x0, T.x1, z - 0.45, z + 0.45, T.floor + 0.03, 2.4);
+    fquad(b, ear, T.x0, T.floor, T.x1, 2.4, T.z0); // back wall (hidden above the lobby floor)
+    for (let x = T.x0 + 1; x < T.x1; x += 2.5) wbox(b, beam, x - 0.1, T.floor, T.z0, x + 0.1, 0.4, T.z0 + 0.2, 1.2);
+    b.add(quad(V(T.x1, T.floor, T.z1), V(T.x0, T.floor, T.z1), V(T.x0, 0.19, T.z1), V(T.x1, 0.19, T.z1), 25, 1.1), sheet); // street-side sheeting
+    for (let x = T.x0 + 1.2; x < T.x1; x += 2.4) wbox(b, beam, x - 0.1, T.floor, T.z1 - 0.2, x + 0.1, 0.19, T.z1, 1.2);
+    for (const [x, s] of [[T.x0, 1], [T.x1, -1]] as [number, number][]) {
+      b.add(quad(V(x, T.floor, s > 0 ? 0 : T.z0), V(x, T.floor, s > 0 ? T.z0 : 0), V(x, 2.4, s > 0 ? T.z0 : 0), V(x, 2.4, s > 0 ? 0 : T.z0), 4, 2), ear);
+      b.add(quad(V(x, T.floor, s > 0 ? T.z1 : 0), V(x, T.floor, s > 0 ? 0 : T.z1), V(x, 0.19, s > 0 ? 0 : T.z1), V(x, 0.19, s > 0 ? T.z1 : 0), 2, 1), ear);
+    }
+    for (let x = T.x0 + 0.4; x < T.x1; x += 0.9) wbox(b, beam, x - 0.05, 0.0, 0, x + 0.05, 0.19, T.z1, 1.2, undefined, true); // deck joists
+    // the deck underside, seen from the trench
+    b.add(quad(V(T.x0, 0.19, 0), V(T.x1, 0.19, 0), V(T.x1, 0.19, T.z1), V(T.x0, 0.19, T.z1), 25, 2), deck);
+    // ladder under the hatch, tools, buckets, spare timbers, barrels
+    const lx = -7.5, lz = 2.0;
+    for (const s of [-0.25, 0.25]) b.add(new THREE.BoxGeometry(0.07, 2.5, 0.07).rotateX(0.18).translate(lx + s, -0.85, lz), beam);
+    for (let k = 0; k < 7; k++) b.add(new THREE.BoxGeometry(0.5, 0.05, 0.05).translate(lx, T.floor + 0.3 + k * 0.33, lz - 0.2 + k * 0.06), beam);
+    for (let i = 0; i < 6; i++) { const x = -22 + i * 8.5, z = T.z0 + 0.6;
+      const br = barrel(0.85); br.position.set(x, T.floor, z); R.add(br);
+      const cr = crate(0.6); cr.position.set(x + 1.1, T.floor, z + 0.1); cr.rotation.y = 0.3 * i; R.add(cr);
+      for (let k = 0; k < 3; k++) wbox(b, beam, x + 2.0, T.floor + k * 0.2, z - 0.3 + k * 0.05, x + 4.5, T.floor + 0.2 + k * 0.2, z - 0.1 + k * 0.05, 1.2);
+      b.add(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 5).rotateZ(0.25).translate(x + 5.2, T.floor + 0.7, z - 0.2), beam);
+      b.add(new THREE.BoxGeometry(0.24, 0.3, 0.03).translate(x + 5.4, T.floor + 0.18, z - 0.2), metalM("#6a6e78"));
+      b.add(new THREE.CylinderGeometry(0.16, 0.13, 0.3, 12).translate(x + 6.2, T.floor + 0.15, z + 0.8), lam("ch_bucket", () => ({ color: "#8a6a4a" })));
+    }
+  }
+  const pts = (zs: number[], x0: number, x1: number, step: number) => zs.flatMap((z, j) => { const o: [number, number][] = []; for (let x = x0 + (j % 2) * step * 0.5; x <= x1; x += step) o.push([x, z]); return o; });
+  const hotelJacks = new JackRig(R, b, pts(T.rows, -24.4, 24.4, 1.6), T.floor, -1.0, 11);
+
+  // ---------------- skirting under the hotel's other walls (hides the void when it is lifted) ----------------
+  { const cr = lam("ch_crib", () => ({ map: planksT("#5a4030", 5, "chcrib") }));
+    b.add(quad(V(25.3, -2, -8.1), V(25.3, -2, -39.3), V(25.3, 2.4, -39.3), V(25.3, 2.4, -8.1), 15, 2), cr);
+    b.add(quad(V(-25.3, -2, -39.3), V(-25.3, -2, -8.1), V(-25.3, 2.4, -8.1), V(-25.3, 2.4, -39.3), 15, 2), cr);
+    b.add(quad(V(25.3, -2, -39.3), V(-25.3, -2, -39.3), V(-25.3, 2.4, -39.3), V(25.3, 2.4, -39.3), 25, 2), cr); }
+
+  // ---------------- old-grade plank sidewalks (with the hatch) + the stoop + the hoarding ----------------
+  const H = CHI_GEO.HATCH;
+  const deckBox = (x0: number, x1: number, z0: number, z1: number, y = DK, bb = b) => wbox(bb, deck, x0, y - 0.06, z0, x1, y, z1, 2);
+  deckBox(-74, H.x0, 0, 3.95); deckBox(H.x1, 30, 0, 3.95); deckBox(H.x0, H.x1, 0, H.z0); deckBox(H.x0, H.x1, H.z1, 3.95);
+  deckBox(26, 29.95, -40, 0);
+  const hatchB = new Batch(); deckBox(H.x0, H.x1, H.z0, H.z1, DK, hatchB); const hatchG = new THREE.Group(); hatchB.build(hatchG); R.add(hatchG);
+  wbox(b, beam, -74, 0, 3.88, 30, DK + 0.05, 4.02, 1.2); wbox(b, beam, 29.88, 0, -40, 30.02, DK + 0.05, 4.0, 1.2); // kerb timbers
+  const steps = new Steps(R, DK);
+  const hoardG = new THREE.Group(), hob = new Batch(), hm = boardM("#b08458");
+  for (const [x0, x1] of [[-26.2, -2.45], [2.45, 26.2]]) { wbox(hob, hm, x0, DK, 0.05, x1, 1.62, 0.2, 1.4); wbox(hob, beam, x0, 1.62, 0.02, x1, 1.7, 0.24, 1.2); }
+  wbox(hob, hm, 26.05, DK, -40, 26.2, 1.62, 0.2, 1.4); wbox(hob, beam, 26.02, 1.62, -40, 26.24, 1.7, 0.24, 1.2);
+  { const r = rnd(5); for (let i = 0; i < 20; i++) {
+      const front = i < 13, u = front ? (i % 2 ? -24 + (i * 1.7) % 20 : 4 + (i * 1.9) % 20) : -36 + (i - 13) * 4.6, y = 0.75 + r() * 0.45, w = 0.62 + r() * 0.2;
+      const pm = lam("ch_billM" + (i % 8), () => ({ map: posterT(i % 8) }));
+      const g = new THREE.PlaneGeometry(w, w * 1.33).rotateZ((r() - 0.5) * 0.12);
+      hob.add(front ? g.translate(u, y, 0.205) : g.rotateY(Math.PI / 2).translate(26.205, y, u), pm);
+    } }
+  hob.build(hoardG); R.add(hoardG);
+
+  // ---------------- neighbours (brick commercial kit) ----------------
+  const NAMES = ["DRY GOODS", "HARDWARE", "DRUGS", "BOOTS & SHOES", "HATS & CAPS", "GROCERIES", "BANK", "TOBACCO", "JEWELRY", "BOOKS", "SADDLERY", "CROCKERY", "CLOTHING", "TEA & COFFEE", "STOVES"];
+  const BRICKS = ["#b8533a", "#d8c49a", "#a8402e", "#c86a3a", "#e0d0b0", "#9a4a38", "#c8b48a"];
+  const AWN: [string, string][] = [["#d84a3a", "#f4efe4"], ["#3a7a5a", "#f4efe4"], ["#2f5b9a", "#f4efe4"], ["#e8b84a", "#8a3a2a"]];
+  let ni = 0;
+  /** a row of buildings along Lake St between x0 and x1; south = front faces +z at z = 0, north = faces -z at z = 24 */
+  const rowOf = (bb: Batch, root: THREE.Object3D, x0: number, x1: number, south: boolean, base: number, widths: number[], cull = true) => {
+    const doors: number[] = [];
+    let x = x0;
+    for (const w0 of widths) {
+      const w = Math.min(w0, x1 - x); if (w < 4) break;
+      const i = ni++, floors = 3 + (i * 7) % 3;
+      if (cull && inTheWay(x, x + w, base, base + SH + floors * ST, south ? -18 : 24, south ? 0 : 42, true)) { x += w; continue; }
+      const sh: Shop = { x: south ? x : x + w, z: south ? 0 : 24, yaw: south ? 0 : Math.PI, w, base, floors, brick: BRICKS[i % BRICKS.length], sign: NAMES[i % NAMES.length],
+        signBg: ["#1f3a30", "#2a2430", "#6a2a22", "#24346a"][i % 4], signFg: i % 3 ? "#f0c85a" : "#f4efe4", awning: i % 3 === 1 ? AWN[i % 4] : undefined, seed: i + 1 };
+      const res = shopBlock(bb, root, sh);
+      doors.push(south ? x + res.doorU : x + w - res.doorU);
+      x += w;
+    }
+    return doors;
+  };
+  // south side, east of the hotel (old grade) and Dearborn-Clark (new grade); north side (new grade except Clark-LaSalle)
+  rowOf(b, R, -74, -30, true, 0, [15, 13, 16]);
+  rowOf(b, R, 48, 148, true, NG, [16, 14, 18, 15, 17, 20]);
+  rowOf(b, R, -74, 26, false, NG, [14, 16, 12, 18, 15, 13, 12]);
+  rowOf(b, R, 48, 148, false, NG, [18, 15, 14, 17, 16, 20]);
+  rowOf(b, R, 170, 268, false, 0, [20, 16, 18, 22, 22]);
+  // painted ad on the side wall facing the hotel across Dearborn
+  { const ad = new THREE.Mesh(new THREE.PlaneGeometry(14, 0.9), lam("ch_adM", () => ({ map: paintedSignT("STOVES & TINWARE", "#f4ead2"), transparent: true, alphaTest: 0.35 }))); ad.position.set(47.99, NG + 9.5, -9); ad.rotation.y = -Math.PI / 2; R.add(ad); }
+
+  // ---------------- new-grade decks, railings, stairs ----------------
+  const rail = (x0: number, x1: number, z: number, y: number, gaps: number[] = []) => {
+    for (let x = x0; x <= x1 + 0.01; x += 2.4) if (!gaps.some((g) => Math.abs(g - x) < 1.4)) wbox(b, beam, x - 0.06, y, z - 0.06, x + 0.06, y + 1.0, z + 0.06, 1.2);
+    let s = x0; for (const g of [...gaps.sort((a, c) => a - c), x1 + 10]) { const e = Math.min(g - 1.0, x1); if (e > s) wbox(b, beam, s, y + 0.92, z - 0.05, e, y + 1.0, z + 0.05, 1.2); s = g + 1.0; }
+  };
+  const stairDown = (x: number, z: number, dir: number, y: number, along: "z" | "x") => { // a flight from y down to the mud
+    const n = Math.ceil(y / 0.27);
+    for (let k = 0; k < n; k++) { const yy = y - (k + 1) * (y / n), d = (k + 1) * 0.3;
+      if (along === "z") wbox(b, deck, x - 0.8, 0, z + dir * (d - 0.3), x + 0.8, yy + y / n, z + dir * d, 2);
+      else wbox(b, deck, x + dir * (d - 0.3), 0, z - 0.8, x + dir * d, yy + y / n, z + 0.8, 2); }
+  };
+  const newDeck = (x0: number, x1: number, z0: number, z1: number, edgeZ: number, dir: number, stairs: number[]) => {
+    wbox(b, deck, x0, NG - 0.07, z0, x1, NG, z1, 2);
+    for (let x = x0 + 0.2; x <= x1; x += 2.4) wbox(b, beam, x - 0.1, 0, edgeZ - 0.1, x + 0.1, NG - 0.07, edgeZ + 0.1, 1.2);
+    wbox(b, beam, x0, NG - 0.3, edgeZ - 0.04, x1, NG - 0.07, edgeZ + 0.04, 1.2);
+    rail(x0 + 0.1, x1 - 0.1, edgeZ, NG, stairs);
+    for (const sx of stairs) stairDown(sx, edgeZ, dir, NG, "z");
+  };
+  newDeck(-74, 26, 20, 24, 20.1, -1, [-48, -12, 14]);
+  newDeck(48, 148, 20, 24, 20.1, -1, [70, 120]);
+  newDeck(48, 148, 0, 4, 3.9, 1, [96]);
+  stairDown(26, 22, 1, NG, "x"); stairDown(48, 22, -1, NG, "x"); stairDown(48, 2, -1, NG, "x"); stairDown(148, 2, 1, NG, "x");
+  deckBox(170, 268, 20, 24); deckBox(26, 30, 24, 60); deckBox(44, 48, 24, 60); deckBox(44, 48, -40, 0, NG);
+
+  // ---------------- the 1860 Lake St row: one group lifted over an open pit with jacks ----------------
+  {
+    const RW = CHI_GEO.ROW, rwidths = [16, 14, 18, 15, 17, 18];
+    const doors = rowOf(rb, rowG, RW.x0, RW.x1, true, 0, rwidths, false);
+    RW.doors.length = 0; RW.doors.push(...doors);
+    wbox(rb, beam, RW.x0, -0.25, -0.52, RW.x1, 0.1, -0.08, 1.2, undefined, true);
+    const ear = earthM();
+    gquad(b, lam("ch_pitFloor", () => ({ map: planksT("#6a5040", 6, "chpf") })), RW.x0, RW.x1, -0.8, RW.pitZ[1], -1.0, 2);
+    b.add(quad(V(RW.x1, -1.0, RW.pitZ[1]), V(RW.x0, -1.0, RW.pitZ[1]), V(RW.x0, 0, RW.pitZ[1]), V(RW.x1, 0, RW.pitZ[1]), 50, 0.5), boardM("#8a6a4a"));
+    for (const [x, s] of [[RW.x0, 1], [RW.x1, -1]] as [number, number][]) b.add(quad(V(x, -1, s > 0 ? RW.pitZ[1] : -0.8), V(x, -1, s > 0 ? -0.8 : RW.pitZ[1]), V(x, 0, s > 0 ? -0.8 : RW.pitZ[1]), V(x, 0, s > 0 ? RW.pitZ[1] : -0.8), 1, 0.5), ear);
+    const cr = lam("ch_crib", () => ({ map: planksT("#5a4030", 5, "chcrib") }));
+    b.add(quad(V(RW.x0, -1, -0.78), V(RW.x1, -1, -0.78), V(RW.x1, 2.2, -0.78), V(RW.x0, 2.2, -0.78), 50, 1.6), cr);
+    for (const [x, s] of [[RW.x0 + 0.3, -1], [RW.x1 - 0.3, 1]] as [number, number][]) b.add(quad(V(x, -1, s < 0 ? -19.7 : -0.78), V(x, -1, s < 0 ? -0.78 : -19.7), V(x, 2.2, s < 0 ? -0.78 : -19.7), V(x, 2.2, s < 0 ? -19.7 : -0.78), 10, 1.6), cr);
+    deckBox(RW.x0, RW.x1, RW.pitZ[1], 3.95);
+    wbox(b, beam, RW.x0, 0, 3.88, RW.x1, DK + 0.05, 4.02, 1.2);
+  }
+  const rowJacks = new JackRig(R, b, pts([-0.3], CHI_GEO.ROW.x0 + 1, CHI_GEO.ROW.x1 - 1, 1.6), -1.0, -0.6, 12, true);
+  const gangways = CHI_GEO.ROW.doors.map((x) => { const m = M(new THREE.BoxGeometry(1.2, 0.08, 1).translate(0, 0, -0.5), deck); m.position.set(x, DK, 2.3); R.add(m); return m; });
+
+  // ---------------- street furniture + dressing ----------------
+  for (const x of [-60, -40, -20, -8, 8, 20]) gasLamp(b, G, x, DK, 3.6);
+  for (const x of [-60, -30, 0, 22, 60, 100, 140]) gasLamp(b, G, x, NG, 20.5);
+  for (const x of [60, 100, 140]) gasLamp(b, G, x, NG, 3.5);
+  for (const x of [180, 220, 260]) { gasLamp(b, G, x, DK, 3.6); gasLamp(b, G, x, DK, 20.5); }
+  for (const x of [-16, -12, 12, 16, 24]) { b.add(new THREE.CylinderGeometry(0.06, 0.07, 1.0, 8).translate(x, 0.5, 4.3), ironM()); b.add(new THREE.TorusGeometry(0.07, 0.015, 5, 10).translate(x, 0.92, 4.38), ironM()); }
+  wbox(b, darkWoodM(), -15.2, 0, 4.4, -12.8, 0.7, 5.1, 1); gquad(b, glazeM("#5a8ab8"), -15.1, -12.9, 4.5, 5.0, 0.62, 1);
+  // plank crossings over the mud, puddles
+  for (const [x0, x1, z0, z1] of [[35.5, 38.5, 4, 20], [26, 48, 10.5, 13.5], [-1.2, 1.2, 4, 20]]) wbox(b, deck, x0, 0, z0, x1, 0.07, z1, 2);
+  { const pm = lam("ch_puddleM", () => ({ map: puddleT() })), r = rnd(9);
+    for (let i = 0; i < 9; i++) { const x = -70 + r() * 140, z = 5 + r() * 14, s = 0.5 + r() * 0.9; if (Math.abs(x) < 1.6 || Math.abs(x - 37) < 2) continue;
+      b.add(new THREE.CircleGeometry(1, 20).scale(s * 1.8, s, 1).rotateX(-Math.PI / 2).translate(x, 0.012, z), pm); } }
+  // telegraph poles + wires along the north kerb
+  { const pole = darkWoodM(), wire = plainM("#1e1e24"), xs: number[] = []; for (let x = -185; x <= 430; x += 30) xs.push(x);
+    for (const x of xs) { b.add(new THREE.CylinderGeometry(0.11, 0.14, 9.5, 8).translate(x, 4.75, 19.4), pole); wbox(b, pole, x - 1.0, 8.6, 19.32, x + 1.0, 8.72, 19.48, 1.2); }
+    for (let i = 0; i + 1 < xs.length; i++) for (const dx of [-0.85, -0.3, 0.3, 0.85]) {
+      const a = new THREE.Vector3(xs[i] + 0.1, 8.75, 19.4 + dx * 0.05), e = new THREE.Vector3(xs[i + 1] - 0.1, 8.75, 19.4 + dx * 0.05);
+      const curve = new THREE.QuadraticBezierCurve3(a.clone().add(V(0, 0, 0)), a.clone().lerp(e, 0.5).add(V(0, -0.7, 0)), e);
+      b.add(new THREE.TubeGeometry(curve, 10, 0.014, 3).translate(0, 0, dx * 0.06 - dx * 0.05), wire); } }
+  // goods on the decks
+  { const r = rnd(21);
+    for (let i = 0; i < 16; i++) { const north = i % 2 === 0, x = (north ? -70 + i * 6.3 : 50 + i * 6) + r() * 2, z = north ? 23.2 - r() * 0.6 : 3.0, y = north || x > 46 ? NG : DK;
+      if (!north && x > 148) continue; if (north && x > 24 && x < 48) continue;
+      const o = i % 3 === 0 ? barrel(0.85) : i % 3 === 1 ? crate(0.6 + r() * 0.2) : sack(1, "#d8c090"); o.position.set(x, y, z); o.rotation.y = r() * 3; R.add(o); } }
+  carriage(R, CHI_GEO.CARRIAGE[0], CHI_GEO.CARRIAGE[2], Math.PI);
+  const wg = wagon(R, CHI_GEO.WAGON[0], CHI_GEO.WAGON[2], 0.15);
+
+  // ---------------- the sleeping car + its track (hidden unless STORY.CHI.carX gives a position) ----------------
+  const railG = new THREE.Group(), carG = new THREE.Group(); R.add(railG, carG);
+  { const tb = new Batch(), TZ = CHI_GEO.TRACK_Z;
+    for (const s of [-0.72, 0.72]) wbox(tb, metalM("#6a707c"), -95, 0, TZ + s - 0.035, 95, 0.14, TZ + s + 0.035, 4);
+    for (let x = -95; x <= 95; x += 0.75) wbox(tb, darkWoodM(), x - 0.12, -0.02, TZ - 1.25, x + 0.12, 0.06, TZ + 1.25, 1);
+    tb.build(railG);
+    const cb = new Batch(), maroon = plainM("#6a2a22"), dark = plainM("#2a2026"), side = lam("ch_carSide", () => ({ map: carSideT() }));
+    wbox(cb, maroon, -8.5, 1.15, -1.45, 8.5, 4.0, 1.45, 2);
+    cb.add(quad(V(-8.5, 1.2, 1.46), V(8.5, 1.2, 1.46), V(8.5, 3.95, 1.46), V(-8.5, 3.95, 1.46)), side);
+    cb.add(quad(V(8.5, 1.2, -1.46), V(-8.5, 1.2, -1.46), V(-8.5, 3.95, -1.46), V(8.5, 3.95, -1.46)), side);
+    wbox(cb, dark, -8.9, 4.0, -1.6, 8.9, 4.22, 1.6, 2); wbox(cb, maroon, -7.5, 4.22, -0.95, 7.5, 4.72, 0.95, 2); wbox(cb, dark, -7.7, 4.72, -1.08, 7.7, 4.82, 1.08, 2);
+    for (let x = -7; x <= 7; x += 1.0) for (const s of [-1, 1]) fquad(cb, glassM(3), -0.3, 4.32, 0.3, 4.62, 0, mat4(x, 0, s * 0.951, s > 0 ? 0 : Math.PI));
+    wbox(cb, dark, -8.6, 0.85, -1.2, 8.6, 1.15, 1.2, 2);
+    for (const s of [-1, 1]) { wbox(cb, dark, s * 8.5, 1.05, -1.35, s * 9.6, 1.15, 1.35, 1);
+      for (let z = -1.3; z <= 1.31; z += 0.325) wbox(cb, ironM(), s * 9.55 - 0.02, 1.15, z - 0.02, s * 9.55 + 0.02, 2.15, z + 0.02);
+      wbox(cb, ironM(), s * 9.55 - 0.03, 2.1, -1.35, s * 9.55 + 0.03, 2.16, 1.35);
+      fquad(cb, doorM("#4a2018"), -0.55, 1.2, 0.55, 3.6, 0, mat4(s * 8.51, 0, 0, s * Math.PI / 2));
+      wbox(cb, dark, s * 6 - 1.3, 0.5, -0.95, s * 6 + 1.3, 0.85, 0.95, 1);
+      for (const wx of [-0.75, 0.75]) for (const wz of [-0.72, 0.72]) cb.add(new THREE.CylinderGeometry(0.46, 0.46, 0.1, 18).rotateX(Math.PI / 2).translate(s * 6 + wx, 0.6, wz), metalM("#3a3e48")); }
+    cb.build(carG); carG.position.z = TZ;
+  }
+
+  // ---------------- the low city out to the lake (filler blocks, frame houses, steeples, courthouse) ----------------
+  {
+    const fb = new Batch(), r = rnd(77), XS = [-207, -85, 37, 159, 281, 403, 525], ZS = [-476, -354, -232, -110, 12, 134, 256, 378, 500];
+    const COLS = ["#b8533a", "#d8c49a", "#c86a3a", "#a8402e", "#e8dcc0", "#c8b48a", "#8a9aa8", "#d8a860"];
+    const hero = (x0: number, x1: number, z0: number, z1: number) => (x1 > -80 && x0 < 275 && z1 > -21 && z0 < 46) || (x1 > -31 && x0 < 31 && z1 > -45 && z0 < 46) || (x1 > 55 && x0 < 115 && z1 > -158 && z0 < -120);
+    const farBox = (x0: number, x1: number, z0: number, z1: number, h: number, k: number) => {
+      if (hero(x0, x1, z0, z1) || x0 < GX0 + 2 || inTheWay(x0, x1, 0, h + 4, z0, z1)) return;
+      const frame = k % 4 === 3, col = frame ? ["#e8dcc0", "#d8b878", "#a8b8c8", "#c8a888"][k % 4] : COLS[k % COLS.length], m = lam("ch_farM" + col + (frame ? 1 : 0), () => ({ map: farT(col, frame ? 1 : 0) }));
+      wbox(fb, m, x0, 0, z0, x1, h, z1, 3.4);
+      if (frame && h < 8) { const ax = x1 - x0 > z1 - z0, rf = lam("ch_farRoof", () => ({ color: "#5a4a48" })), ym = h + Math.min(x1 - x0, z1 - z0) * 0.45;
+        if (ax) { const zm = (z0 + z1) / 2; fb.add(quad(V(x0, h, z1), V(x1, h, z1), V(x1, ym, zm), V(x0, ym, zm)), rf); fb.add(quad(V(x1, h, z0), V(x0, h, z0), V(x0, ym, zm), V(x1, ym, zm)), rf);
+          fb.add(tri(V(x0, h, z0), V(x0, h, z1), V(x0, ym, zm)), m); fb.add(tri(V(x1, h, z1), V(x1, h, z0), V(x1, ym, zm)), m); }
+        else { const xm = (x0 + x1) / 2; fb.add(quad(V(x1, h, z1), V(x1, h, z0), V(xm, ym, z0), V(xm, ym, z1)), rf); fb.add(quad(V(x0, h, z0), V(x0, h, z1), V(xm, ym, z1), V(xm, ym, z0)), rf);
+          fb.add(tri(V(x0, h, z1), V(x1, h, z1), V(xm, ym, z1)), m); fb.add(tri(V(x1, h, z0), V(x0, h, z0), V(xm, ym, z0)), m); }
+      } else { gquad(fb, roofM(), x0 + 0.2, x1 - 0.2, z0 + 0.2, z1 - 0.2, h + 0.03, 6); wbox(fb, plainM(CAP), x0 - 0.1, h - 0.25, z0 - 0.1, x1 + 0.1, h, z1 + 0.1, 1); }
+    };
+    for (let i = 0; i + 1 < XS.length; i++) for (let j = 0; j + 1 < ZS.length; j++) {
+      const bx0 = Math.max(XS[i] + 8, GX0 + 4), bx1 = XS[i + 1] - 8, bz0 = ZS[j] + 8, bz1 = ZS[j + 1] - 8, inner = bz0 < -21 && bz1 > -21;
+      if (bx1 - bx0 < 20) continue;
+      for (const side of [0, 1, 2, 3]) { // perimeter of the block: front rows facing the streets, yards inside
+        const along = side < 2, a0 = along ? bx0 : bz0 + 18, a1 = along ? bx1 : bz1 - 18;
+        if (inner && side === 0) { for (let a = bx0; a < bx1 - 4;) { const w = Math.min(9 + r() * 10, bx1 - a), k = Math.floor(r() * 40); farBox(a, a + w, -38 - r() * 6, -22, (1 + Math.floor(r() * 3)) * 3.4 + 0.8, k); a += w + 0.3; } }
+        for (let a = a0; a < a1 - 4;) {
+          const w = Math.min(8 + r() * 12, a1 - a), dep = 12 + r() * 8, k = Math.floor(r() * 40), h = (1 + Math.floor(r() * 3.2)) * 3.4 + (k % 4 === 3 ? 0 : 0.8);
+          if (side === 0) farBox(a, a + w, bz1 - dep, bz1, h, k); else if (side === 1) farBox(a, a + w, bz0, bz0 + dep, h, k);
+          else if (side === 2) farBox(bx0, bx0 + dep, a, a + w, h, k); else farBox(bx1 - dep, bx1, a, a + w, h, k);
+          a += w + (r() < 0.2 ? 3 : 0.2);
+        }
+      }
+    }
+    // landmarks: two steeples and the domed courthouse
+    const wst = stoneM("#d8ccb4"), slate = plainM("#4a5262");
+    for (const [x, z] of [[-150, -150], [210, 175]]) {
+      if (inTheWay(x - 4, x + 4, 0, 40, z - 4, z + 4)) continue;
+      wbox(fb, wst, x - 9, 0, z - 4, x + 9, 11, z + 14, 2.4); fb.add(new THREE.BoxGeometry(18.4, 0.1, 18.4).translate(x, 11, z + 5), slate);
+      wbox(fb, wst, x - 3, 0, z - 7, x + 3, 22, z - 1, 2.4); fb.add(new THREE.ConeGeometry(4.0, 16, 4).rotateY(Math.PI / 4).translate(x, 30, z - 4), slate);
+      fb.add(new THREE.CylinderGeometry(0.08, 0.08, 2.4, 5).translate(x, 39, z - 4), metalM("#e8b84a"));
+    }
+    { const x = 85, z = -138; wbox(fb, wst, x - 26, 0, z - 14, x + 26, 15, z + 14, 2.4); cornice(fb, mat4(x - 26, 0, z + 14), 0, 52, 14.4, plainM(TRIM), plainM(CAP), 0.6, 1.2);
+      fb.add(new THREE.CylinderGeometry(7, 7, 5, 24).translate(x, 17.5, z), wst); fb.add(new THREE.SphereGeometry(7.2, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, 20, z), metalM("#8aa0b0"));
+      fb.add(new THREE.CylinderGeometry(1.2, 1.2, 3, 10).translate(x, 28.5, z), plainM(TRIM)); fb.add(new THREE.ConeGeometry(1.5, 2, 10).translate(x, 31, z), metalM("#8aa0b0")); }
+    fb.build(R);
+  }
+  // ---------------- the lake: shore, pier, schooners ----------------
+  {
+    const lb = new Batch(), SX0 = CHI_GEO.SHORE_X;
+    c.water(new THREE.PlaneGeometry(1400, 2400).rotateX(-Math.PI / 2).translate(SX0 - 700, -0.35, 0));
+    lb.add(quad(V(SX0 - 12, -0.6, 480), V(SX0, 0.02, 480), V(SX0, 0.02, -480), V(SX0 - 12, -0.6, -480), 1, 80), lam("ch_sand", () => ({ map: paintedT("#d8c08c", "chsand") })));
+    wbox(lb, deck, SX0 - 110, 0.55, 10.5, SX0, 0.7, 13.5, 2);
+    for (let x = SX0 - 108; x < SX0; x += 3) for (const z of [10.7, 13.3]) lb.add(new THREE.CylinderGeometry(0.15, 0.15, 1.6, 6).translate(x, -0.2, z), darkWoodM());
+    const sail = lam("ch_sail", () => ({ color: "#f4efe2", side: THREE.DoubleSide })), hullM = plainM("#2a2a34");
+    for (const [x, z, yaw] of [[-300, -60, 0.4], [-385, 45, -0.3], [-470, -15, 0.1]]) {
+      const mt = mat4(x, -0.35, z, yaw), Lh = 22, Wh = 6;
+      const sh = new THREE.Shape([new THREE.Vector2(-Lh / 2, -Wh / 2), new THREE.Vector2(Lh / 2 - 5, -Wh / 2), new THREE.Vector2(Lh / 2, 0), new THREE.Vector2(Lh / 2 - 5, Wh / 2), new THREE.Vector2(-Lh / 2, Wh / 2)]);
+      lb.add(new THREE.ExtrudeGeometry(sh, { depth: 2.4, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -1.0, 0), hullM, mt);
+      lb.add(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2).translate(0, 1.42, 0), deck, mt);
+      for (const mx of [-4, 4]) { lb.add(new THREE.CylinderGeometry(0.15, 0.2, 18, 6).translate(mx, 10.4, 0), darkWoodM(), mt);
+        lb.add(quad(V(mx - 7.5, 3, 0), V(mx - 0.3, 3, 0), V(mx - 0.3, 17, 0), V(mx - 7.5, 13.5, 0)), sail, mt); }
+      lb.add(tri(V(3.8, 3, 0), V(Lh / 2 + 4, 3, 0), V(3.8, 17, 0)), sail, mt);
+    }
+    lb.build(R);
+  }
+
+  b.build(R); hb.build(hotelG); rb.build(rowG);
+  return {
+    clouds: true,
+    fog: (_l, near, far) => [near * 2, far * 2.2],
+    update: (u) => {
+      if (!u.active) return;
+      const C = STORY.CHI, lift = C.hotelLift(u.id, u.t), turn = C.jackTurn(u.id, u.t);
+      hotelG.position.y = hotelGlow.position.y = lift;
+      hotelJacks.set(lift - 0.55, turn);
+      steps.set(CHI_GEO.DOOR[1] + lift);
+      hoardG.visible = C.hoard(u.id, u.t);
+      hatchG.visible = C.hatch(u.id, u.t) < 0.5;
+      const rl = C.rowLift(u.id, u.t); rowG.position.y = rl; rowJacks.set(rl - 0.25, turn);
+      for (const gw of gangways) { const dy = rl + 0.35 - DK, dz = 2.3; gw.scale.z = Math.hypot(dy, dz); gw.rotation.x = Math.atan2(dy, dz); }
+      const cx = C.carX(u.id, u.t); carG.visible = railG.visible = cx !== null; if (cx !== null) carG.position.x = cx;
+      const ws = C.wagonSink(u.id, u.t); wg.position.y = -0.4 * ws; wg.rotation.x = 0.07 * ws;
+    },
+  };
+};
+
+// ======================= the street cross-section (x + 3000) =======================
+export const sectionSet = (c: SetCtx): SetHooks => {
+  const R = c.root, X = CHI_GEO.SX, b = new Batch(), off = mat4(X, 0, 0), ZB = -70, HF = STORY.NEW_GRADE - 0.07, PR = 0.95;
+  const strata = lam("ch_strataM", () => ({ map: strataT() })), mud = mudM(), deck = deckM();
+  // earth pieces (cut face at z = 0 shows the strata; notches under both building ends are open to the cut)
+  const earth = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => wbox(b, strata, x0, y0, z0, x1, y1, z1, 8, off);
+  earth(-26, 26, -30, -1.2, ZB, 0);
+  earth(-9.6, 9.6, -1.2, -0.2, ZB, 0); earth(9.6, 26, -1.2, 0, ZB, -0.9); earth(-26, -9.6, -1.2, 0, ZB, -0.9);
+  wbox(b, mud, -9.6, -0.2, ZB, 9.6, 0, 0, 3, off);
+  for (const s of [-1, 1]) { wbox(b, deck, s * 6, 0, ZB, s * 9.6, 0.25, 0, 2, off); gquad(b, lam("ch_notch", () => ({ map: planksT("#6a5040", 6, "chn") })), s > 0 ? 9.6 : -26, s > 0 ? 26 : -9.6, -0.9, 0, -1.2, 2, off); }
+  // the sewer pipe (lowers onto the old street), fill bands with the pipe hole, the new road + sidewalks
+  const pipeG = new THREE.Group(); pipeG.position.set(X, PR, 0); R.add(pipeG);
+  { const br = lam("ch_pipeBrick", () => ({ map: rep(brickT("#b8533a"), 8, 30) }));
+    pipeG.add(M(new THREE.CylinderGeometry(PR, PR, -ZB, 40, 1, true).rotateX(Math.PI / 2).translate(0, 0, ZB / 2), br));
+    pipeG.add(M(new THREE.CylinderGeometry(0.72, 0.72, -ZB, 32, 1, true).rotateX(Math.PI / 2).translate(0, 0, ZB / 2), new THREE.MeshBasicMaterial({ color: "#2a1a16", side: THREE.BackSide })));
+    const ring = M(new THREE.RingGeometry(0.72, PR, 48), lam("ch_pipeRing", () => ({ map: pipeRingT() }))); ring.position.z = 0.005; addInk(pipeG, ring, 0.012);
+    pipeG.add(M(new THREE.PlaneGeometry(0.9, -ZB).rotateX(-Math.PI / 2).translate(0, -0.6, ZB / 2), glazeM("#3a5a6a"))); }
+  const NBAND = 8, bands: THREE.Object3D[] = [], fm = lam("ch_fillM", () => ({ map: rep(fillT(), 0.4, 0.4) }));
+  for (let i = 0; i < NBAND; i++) {
+    const y0 = (i * HF) / NBAND, y1 = ((i + 1) * HF) / NBAND, xs = (y: number) => Math.sqrt(Math.max(0, PR * PR * 1.0025 - (y - PR) * (y - PR)));
+    const arc = (sgn: number) => { const p: THREE.Vector2[] = []; for (let k = 0; k <= 8; k++) { const y = y0 + ((y1 - y0) * k) / 8; p.push(new THREE.Vector2(sgn * xs(y), y)); } return p; };
+    const left = new THREE.Shape([new THREE.Vector2(-9.6, y0), ...arc(-1), new THREE.Vector2(-9.6, y1)]);
+    const right = new THREE.Shape([new THREE.Vector2(9.6, y1), ...arc(1).reverse(), new THREE.Vector2(9.6, y0)]);
+    const g = new THREE.Group();
+    for (const sh of [left, right]) { const m = M(new THREE.ExtrudeGeometry(sh, { depth: -ZB, bevelEnabled: false }).translate(0, 0, ZB), fm); g.add(m); }
+    g.position.x = X; R.add(g); bands.push(g);
+  }
+  const roadG = new THREE.Group(); R.add(roadG);
+  { const rb = new Batch(); wbox(rb, lam("ch_blocks", () => ({ map: blocksT("#8a6a4e", 6, 12, "chnich") })), -6, HF, ZB, 6, HF + 0.12, 0, 2.5, off);
+    for (const s of [-1, 1]) { wbox(rb, deck, s * 6, HF, ZB, s * 9.6, HF + 0.12, 0, 2, off); wbox(rb, plainM("#b8ab94"), s * 6.15, HF, ZB, s * 5.85, HF + 0.2, 0, 1, off); }
+    rb.build(roadG); }
+  // buildings on both sides (they all climb), jacks in the notches, stoops; the street end closed by a facade
+  const liftG = new THREE.Group(); R.add(liftG); const lbat = new Batch();
+  shopBlock(lbat, liftG, { x: X + 9.6, z: -24, yaw: -Math.PI / 2, w: 23.7, d: 16, floors: 5, brick: "#b8533a", hotel: true, sign: "TREMONT HOUSE", doorU: 20.3, seed: 41 });
+  shopBlock(lbat, liftG, { x: X - 9.6, z: -0.3, yaw: Math.PI / 2, w: 23.7, d: 16, floors: 4, brick: "#d8c49a", sign: "DRY GOODS", awning: ["#3a7a5a", "#f4efe4"], seed: 42 });
+  shopBlock(lbat, liftG, { x: X + 9.6, z: -48, yaw: -Math.PI / 2, w: 23, d: 16, floors: 4, brick: "#a8402e", sign: "HARDWARE", seed: 43 });
+  shopBlock(lbat, liftG, { x: X - 9.6, z: -25, yaw: Math.PI / 2, w: 22, d: 16, floors: 3, brick: "#c86a3a", sign: "DRUGS", awning: ["#d84a3a", "#f4efe4"], seed: 44 });
+  shopBlock(lbat, liftG, { x: X - 14, z: -72, yaw: 0, w: 28, d: 10, floors: 4, brick: "#c8b48a", sign: "BANK", seed: 45 });
+  for (const s of [-1, 1]) wbox(lbat, beamM(), s * 9.6, -0.25, -0.75, s * 26, 0.1, -0.3, 1.2, off, true);
+  lbat.build(liftG);
+  const secJacks = new JackRig(R, b, [...Array.from({ length: 11 }, (_, i): [number, number] => [X + 10.6 + i * 1.5, -0.45]), ...Array.from({ length: 11 }, (_, i): [number, number] => [X - 10.6 - i * 1.5, -0.45])], -1.2, -0.8, 13, true);
+  const stoopG = new THREE.Group(); stoopG.position.set(X + 9.6, 0, -3.65); stoopG.rotation.y = -Math.PI / 2; R.add(stoopG);
+  const steps = new Steps(stoopG, 0.25, 1.1, 4, 0.36, 0.6);
+  b.build(R);
+  return {
+    clouds: true,
+    fog: (_l, near, far) => [near * 1.6, far * 1.6],
+    update: (u) => {
+      if (!u.active) return;
+      const s = STORY.CHI.sec(u.id, u.t), turn = STORY.CHI.jackTurn(u.id, u.t);
+      pipeG.position.y = PR + (1 - clamp(s.pipe, 0, 1)) * 7;
+      bands.forEach((g, i) => { g.visible = s.dirt * NBAND > i + 0.02; });
+      roadG.visible = s.road > 0.01; roadG.position.y = (clamp(s.road, 0, 1) - 1) * 0.12;
+      liftG.position.y = s.lift; secJacks.set(s.lift - 0.25, turn); steps.set(0.8 + s.lift);
+    },
+  };
+};
+
+// ======================= the parlour couch insert (z + 8000) =======================
+export const parlourSet = (c: SetCtx): SetHooks => {
+  const R = c.root, Z = CHI_GEO.PZ, b = new Batch(), cb = new Batch(), off = mat4(0, 0, Z);
+  wbox(b, lam("ch_parFloor", () => ({ map: planksT("#9a6a42", 8, "chpar") })), -5, -0.1, -2.6, 5, 0, 4, 1.6, off);
+  const dam = lam("ch_parDamask", () => ({ map: damaskT("#3d6a52", "#d8b45a", "chpar") }));
+  b.add(quad(V(-5, 0, -2.6), V(5, 0, -2.6), V(5, 3.4, -2.6), V(-5, 3.4, -2.6), 10 / 2.2, 3.4 / 2.2), dam, off);
+  wbox(b, darkWoodM(), -5, 0, -2.6, 5, 0.95, -2.54, 1.2, off); wbox(b, plainM(TRIM), -5, 0.95, -2.62, 5, 1.02, -2.5, 1, off); wbox(b, darkWoodM(), -5, 0, -2.6, 5, 0.16, -2.5, 1, off);
+  b.add(quad(V(-4.2, 0, 4), V(-4.2, 0, -2.6), V(-4.2, 3.4, -2.6), V(-4.2, 3.4, 4), 3, 1.5), dam, off);
+  cb.add(quad(V(-5, 3.4, -2.6), V(5, 3.4, -2.6), V(5, 3.4, 4), V(-5, 3.4, 4), 4, 3), plainM("#efe3c8"), off);
+  // window with drapes on the side wall, portrait + clock on the back wall
+  fquad(b, glassM(0), -1.0, 0.9, 1.0, 2.9, 0, mat4(-4.19, 0, Z + 0.6, Math.PI / 2));
+  for (const dz of [-1.3, 1.3]) wbox(b, lam("ch_drape", () => ({ map: blocksT("#8a2a2a", 8, 1, "drp") })), -4.15, 0.1, Z + 0.6 + dz - 0.35, -4.0, 3.2, Z + 0.6 + dz + 0.35, 0.8);
+  wbox(b, metalM("#e0b050"), -4.12, 3.15, Z - 1.2, -4.05, 3.22, Z + 2.4);
+  wallArt(R, "portrait", [0.2, 2.2, Z - 2.53], 1.0, 1.3, 0, 7); wallArt(R, "clock", [2.6, 2.4, Z - 2.53], 0.6, 0.6, 0, 8);
+  // side table + oil lamp, fern
+  const wood = darkWoodM(); wbox(b, wood, 1.45, 0.62, -0.4, 2.05, 0.68, 0.2, 1, off); for (const [dx, dz] of [[1.5, -0.35], [2.0, -0.35], [2.0, 0.15], [1.5, 0.15]]) b.add(new THREE.CylinderGeometry(0.025, 0.02, 0.62, 6).translate(dx, 0.31, Z + dz), wood);
+  R.add(M(new THREE.LatheGeometry([[0.001, 0], [0.1, 0], [0.13, 0.1], [0.06, 0.22], [0.07, 0.3], [0.001, 0.3]].map(([a, c2]) => new THREE.Vector2(a, c2)), 16), glazeM("#3a7a8a"), 1.75, 0.68, Z - 0.1));
+  R.add(M(new THREE.CylinderGeometry(0.05, 0.06, 0.24, 12), lam("ch_chimney", () => ({ color: "#f4f0e4", transparent: true, opacity: 0.6 })), 1.75, 1.1, Z - 0.1));
+  flame(c.glow, 1.75, 1.06, Z - 0.1, 1.3);
+  const pl = new THREE.PointLight("#ffd090", 5, 7, 2); pl.position.set(1.75, 1.25, Z + 0.2); c.glow.add(pl);
+  const fern = plant(1.4, "#b85a3a"); fern.position.set(-2.1, 0, Z - 1.6); R.add(fern);
+  b.build(R); cb.build(R, false);
+  // the rug (slides in from -x) and the camelback couch (lifts)
+  const rug = M(new THREE.BoxGeometry(2.8, 0.02, 1.8), lam("ch_rug", () => ({ map: carpetT("#8a2a3a", "#1f3a6a", "#e8b84a", "chrug") }))); rug.position.set(0, 0.012, Z + 0.1); R.add(rug);
+  const couch = new THREE.Group(); couch.position.set(0, 0, Z); R.add(couch);
+  { const vel = lam("ch_velvet", () => ({ map: rep(tuftedT("#b8202a", "chcouch"), 2, 1) })), velP = lam("ch_velvetP", () => ({ color: "#b8202a" })), w2 = metalM("#6a3a20");
+    addInk(couch, M(new THREE.BoxGeometry(2.0, 0.2, 0.75), vel, 0, 0.42, 0.05), 0.012);
+    addInk(couch, M(new THREE.BoxGeometry(2.1, 0.12, 0.8), lam("ch_couchRail", () => ({ map: planksT("#6a3a20", 2, "chcr") })), 0, 0.27, 0.05), 0.012);
+    const hump = new THREE.Shape(); hump.moveTo(-1.0, 0); hump.lineTo(1.0, 0); hump.lineTo(1.0, 0.42); hump.bezierCurveTo(0.6, 0.48, 0.45, 0.72, 0, 0.74); hump.bezierCurveTo(-0.45, 0.72, -0.6, 0.48, -1.0, 0.42); hump.closePath();
+    const back = M(new THREE.ExtrudeGeometry(hump, { depth: 0.16, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 3 }), vel); back.position.set(0, 0.5, -0.36); back.rotation.x = -0.12;
+    back.geometry.computeBoundingBox(); { const uv = back.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5 + 0.5, uv.getY(i)); }
+    addInk(couch, back, 0.012);
+    for (const s of [-1, 1]) { addInk(couch, M(new THREE.CylinderGeometry(0.15, 0.15, 0.8, 18).rotateX(Math.PI / 2), velP, s * 1.0, 0.66, 0.05), 0.012);
+      addInk(couch, M(new THREE.BoxGeometry(0.16, 0.34, 0.78), vel, s * 1.0, 0.5, 0.05), 0.012);
+      for (const dz of [-0.28, 0.38]) couch.add(M(new THREE.LatheGeometry([[0.001, 0], [0.04, 0], [0.05, 0.06], [0.03, 0.12], [0.055, 0.2], [0.04, 0.24], [0.001, 0.24]].map(([a, c2]) => new THREE.Vector2(a, c2)), 12), w2, s * 0.92, -0.03, dz)); }
+    for (const x of [-0.55, 0, 0.55]) couch.add(M(new THREE.SphereGeometry(0.03, 8, 6), metalM("#e0b050"), x, 0.9, -0.24)); }
+  return {
+    indoor: true,
+    update: (u) => {
+      if (!u.active) return;
+      const s = STORY.CHI.couch(u.id, u.t);
+      couch.position.y = s.lift; couch.rotation.z = Math.sin(u.t * 2.2) * 0.015 * Math.min(1, s.lift * 4);
+      rug.position.x = -6 + 6 * clamp(s.rug, 0, 1);
+    },
+  };
+};

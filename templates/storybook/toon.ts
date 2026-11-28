@@ -9,9 +9,15 @@ const WHITE = "#ffffff";
 const MOUTH = "#5a1e28";
 const TONGUE = "#e86e78";
 type C3 = [number, number, number];
-const SH_SKIN: C3 = [0.96, 0.86, 0.84]; // measured shadow/lit ratio on skin heads
-const SH_CLOTH: C3 = [0.64, 0.66, 0.74]; // torsos: lit side -> far side ~0.65
-const SH_FELT: C3 = [0.62, 0.62, 0.7];
+/** cel shading (user choice 2026-11-27, from the sticker-style references): every shaded part gets ONE crisp shadow
+ *  shape on the side away from the light = the part minus a copy of itself moved toward the light. false = the old
+ *  soft radial / linear gradients. Shadow tones: lavender on skin, darker and cooler on cloth and felt. */
+export const CEL = true;
+const CEL_ROUND = 0.28; // crescent depth on round parts (heads, hats), x their radius
+const CEL_FLAT = 0.2;   // shadow depth on torsos / coats, x their extent along the light
+const SH_SKIN: C3 = CEL ? [0.8, 0.78, 0.9] : [0.96, 0.86, 0.84]; // cel: lavender crescent; soft: measured shadow/lit ratio
+const SH_CLOTH: C3 = CEL ? [0.74, 0.72, 0.86] : [0.64, 0.66, 0.74]; // torsos: lit side -> far side
+const SH_FELT: C3 = CEL ? [0.72, 0.7, 0.84] : [0.62, 0.62, 0.7];
 
 export type Build = "adult" | "stout" | "kid";
 export type Outfit = {
@@ -124,6 +130,7 @@ export class Pen {
   /** flat fill + soft crescent on the side away from the light (light = canvas angle the light comes FROM).
    *  Radial ramp centred `shift` R toward the light: flat out to ~0.6 R on the far side, full shadow by ~0.8 R. */
   shadedFill(pts: P2[], base: string, shadow: string, light: number, R: number, shift = 0.45, r0 = 1.05, r1 = 1.25) {
+    if (CEL) return this.celFill(pts, base, shadow, light, CEL_ROUND * R);
     const g = this.g, n = pts.length;
     let cx = 0, cy = 0;
     for (const [x, y] of pts) { cx += x / n; cy += y / n; }
@@ -137,11 +144,21 @@ export class Pen {
     const g = this.g, dx = Math.cos(light), dy = Math.sin(light), n = pts.length;
     let cx = 0, cy = 0, lo = Infinity, hi = -Infinity;
     for (const [x, y] of pts) { cx += x / n; cy += y / n; const d = x * dx + y * dy; lo = Math.min(lo, d); hi = Math.max(hi, d); }
+    if (CEL) return this.celFill(pts, base, shadow, light, CEL_FLAT * (hi - lo));
     const dc = cx * dx + cy * dy;
     const [ax, ay] = this.P(cx + dx * (hi - dc), cy + dy * (hi - dc)), [bx, by] = this.P(cx + dx * (lo - dc), cy + dy * (lo - dc));
     const gr = g.createLinearGradient(ax, ay, bx, by);
     gr.addColorStop(0, base); gr.addColorStop(flat, base); gr.addColorStop(1, shadow);
     this.path(pts, true); g.fillStyle = gr; g.fill();
+  }
+  /** crisp cel shadow: fill the shadow tone, then (clipped to the shape) the base tone in the shape moved `d` toward
+   *  the light, so a clean crescent / band of shadow is left on the far side. */
+  celFill(pts: P2[], base: string, shadow: string, light: number, d: number) {
+    const g = this.g, lx = Math.cos(light) * d, ly = Math.sin(light) * d;
+    this.path(pts, true); g.fillStyle = shadow; g.fill();
+    g.save(); this.path(pts, true); g.clip();
+    this.path(pts.map(([x, y]) => [x + lx, y + ly] as P2), true); g.fillStyle = base; g.fill();
+    g.restore();
   }
   /** thick-thin ink ring: w(θ) = w0 (1 + k cos(θ − thick)), θ from the contour centroid (canvas angles) */
   inkRing(pts: P2[], w0: number, thick: number, k = 0.45, col = INK) {
@@ -199,7 +216,7 @@ export type Blob = { a: number; b: number; nTop: number; nBot: number; egg: numb
 
 /** superellipse "bean": separate crown / jaw exponents, egg taper (neg = narrower chin), one-side bulge, soft noise.
  *  Points run right -> down -> left -> up (clockwise on screen). */
-export const blobPts = (cx: number, cy: number, B: Blob, n = 72): P2[] => {
+export const blobPts = (cx: number, cy: number, B: Blob, n = 144): P2[] => { // 144: 72 showed facets on 2K close-ups (chicago fix)
   const ph = [rnd(B.seed, 11), rnd(B.seed, 12), rnd(B.seed, 13)].map((v) => v * Math.PI * 2);
   const pts: P2[] = [];
   for (let i = 0; i < n; i++) {
@@ -619,7 +636,8 @@ const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, lig
     p.poly(arc, null, ow);
     if (o.hat === "hair" && !side && HAT_YAW <= 4) {
       const s = facing || 1;
-      p.stroke([[cx + s * 10 * u, cut - 30 * u], [cx + s * 2 * u, cut - 12 * u]], 1.2 * u);
+      // hair strand mark in the hair's own shade, not a thin ink line (a 1.2u ink line read as a crack at close-up)
+      p.stroke(curve([cx + s * 12 * u, cut - 30 * u], [cx + s * 4 * u, cut - 22 * u], [cx + s * 2 * u, cut - 10 * u]), 3 * u, mul(o.hair!, SH_FELT));
     }
     if (o.hat === "cap") {
       const deg = (a * 180) / Math.PI;
@@ -677,7 +695,7 @@ const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, lig
 // ---------------- bodies ----------------
 export type Arms = [P2[], P2[]];
 /** held prop; for the hammer the number is the strike 0 (raised) .. 1 (struck) */
-export type Prop = null | "hold" | "point" | "icecream" | "icecream_drip" | "cone" | "shako" | "lift" | "shrug" | "clipboard" | "book" | ["bolt", number] | ["hammer", number] | ["fan", number] | ["katana", number] | ["cloth", number] | ["axe", number] | ["whip", number] | "drumstick" | "wheat" | "coinbag" | "scroll";
+export type Prop = null | "hold" | "phone" | "selfie" | "point" | "icecream" | "icecream_drip" | "cone" | "shako" | "lift" | "shrug" | "clipboard" | "book" | ["bolt", number] | ["hammer", number] | ["fan", number] | ["katana", number] | ["cloth", number] | ["axe", number] | ["whip", number] | "drumstick" | "wheat" | "coinbag" | "scroll";
 
 const BUILD: Record<Build, { a: number; torso: number; legs: number; tw: number }> = {
   adult: { a: 134, torso: 1.02, legs: 0.98, tw: 0.8 },
@@ -861,6 +879,15 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     arms.length = 0;
     for (const side of [-1, 1]) { const S = sh(side); arms.push({ pts: [S, [tcx + side * (1.12 * T.a + 6 * u), S[1] + 0.34 * HH], [tcx + side * 0.3 * T.a, S[1] + 0.2 * HH]], front: true }); }
   }
+  if (prop === "phone") { // 2026-11-28 (taipei user note): taking a photo = both forearms bent UP, both hands on the
+    // phone held in front of the upper chest / chin (never hands down at the sides with a phone floating on the torso).
+    // The phone itself is drawn in the hands (frontArms), so no separate fx card is needed.
+    arms.length = 0;
+    for (const side of [-1, 1]) { const S = sh(side); arms.push({ pts: [S, [tcx + side * (1.22 * T.a + 14 * u), S[1] + 0.3 * HH], [tcx + side * 0.2 * T.a, chin + 0.07 * HH]], front: true }); } // elbows out past the torso: still read from behind
+  }
+  if (prop === "selfie") { // one hand raised high beside the head, phone screen toward the face; other arm relaxed
+    arms[1] = { pts: [sh(1), [tcx + (1.2 * T.a + 18 * u), sh(1)[1] - 0.05 * HH], [tcx + (1.05 * T.a + 20 * u), chin - 0.55 * HH]], front: true };
+  }
   if (prop === "lift" || prop === "shrug") {
     arms.length = 0;
     for (const side of [-1, 1]) {
@@ -878,11 +905,33 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     a.pts = a.pts.map(([x, y]) => [tcx + (x - tcx) * m, y] as P2) as [P2, P2, P2];
     if (-armSide.get(a)! * sy > 0.35) a.front = true;
   }
+  // PHONE FOLLOWS THE FACING (2026-11-28, taipei user note: side-view people held the phone flat on the chest like a
+  // front view). Turned 15..65 deg -> profile: both hands reach FORWARD (screen-right) and hold the phone out in front
+  // of the face, the phone narrows to its edge; the near arm + hand + phone are drawn after the head (phoneLate).
+  let phoneSide: null | { c: P2; pw: number; k: number } = null;
+  if (prop === "phone" && turned && !back && Y > 15) {
+    const r0 = clamp((Y - 15) / 50, 0, 1), k = r0 * r0 * (3 - 2 * r0);
+    const f: P2 = [(arms[0].pts[2][0] + arms[1].pts[2][0]) / 2, arms[1].pts[2][1] - 2 * u], s: P2 = [hx0 + H.a * sy + 24 * u, hc + 0.14 * HH];
+    const c: P2 = [f[0] + (s[0] - f[0]) * k, f[1] + (s[1] - f[1]) * k], pw = 15 * u - 10.5 * u * k;
+    for (const a of arms) { const side = armSide.get(a)!, S = a.pts[0], hnd: P2 = [c[0] + side * pw * 0.95, c[1] + (side < 0 ? 8 : 3) * u];
+      a.pts = [S, [S[0] + (hnd[0] - S[0]) * 0.38 - 2 * u * side, Math.max(S[1], hnd[1]) + 0.3 * HH], hnd]; a.front = true; }
+    phoneSide = { c, pw, k };
+  }
   const MX = (q: P2): P2 => (turned ? [tcx + (q[0] - tcx) * m, q[1]] : q);
   const drawArm = (a: Arm) => {
     const far = turned && -armSide.get(a)! * sy < -0.35;
     p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), 5.2 * u, far ? mix(armCol, INK, 0.35) : armCol); p.dot(a.pts[2][0], a.pts[2][1], 5.5 * u);
   };
+  // LONG HAIR BACK LAYER (2026-11-28, taipei user note): long hair hangs BEHIND the body. Draw it before the arms and
+  // torso (in the head's rotation), so the torso covers it; only the fringe / top (hatOn) goes over the head later.
+  // A back view still draws it after the head (hair falls over the back there).
+  const hairFirst = o.hat === "longhair" && !back;
+  if (hairFirst) {
+    const Ah0 = A + headTilt, [hpx, hpy] = rotAbout([300, chin], rad(A), [300, hipY]), keep = p.rot;
+    p.rot = Ah0 ? [rad(Ah0), 300, chin, hpx - 300, hpy - chin] : null;
+    hatBehind(p, o, H, hx0, hc, light, thick, ow, turned && Y >= 65 && Y <= 115);
+    p.rot = keep;
+  }
   // behind the body: rifle, sword, arms
   if (rifle && o.spear) {
     const r0 = MX(R0), r1 = MX(R1), tip: P2 = [r1[0] + 2 * u, r1[1] - 0.1 * HH];
@@ -946,9 +995,18 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   }
   // in front of the body: hands holding props (a back view draws them first, so the torso hides what is held at the chest)
   function frontArms() { for (const a of arms) if (a.front) {
+    if (phoneSide && a === arms[0]) continue; // the near arm comes after the head (phoneLate)
     drawArm(a);
     if (!propArm.has(a)) continue; // a near arm turned to the front holds nothing
     const [hx, hy] = a.pts[2];
+    if (((prop === "phone" && a === arms[1] && !phoneSide) || prop === "selfie") && !back) { // back view: the head hides the phone // the phone between the two hands (drawn once) / in the raised hand
+      const cxp = prop === "phone" ? (arms[0].pts[2][0] + hx) / 2 : hx, cyp = prop === "phone" ? hy - 2 * u : hy - 18 * u, pw = 15 * u, ph = 24 * u;
+      p.poly([[cxp - pw, cyp - ph], [cxp + pw, cyp - ph], [cxp + pw, cyp + ph], [cxp - pw, cyp + ph]], "#2c2f3a", 2.4 * u);
+      p.poly([[cxp - pw + 3 * u, cyp - ph + 3 * u], [cxp + pw - 3 * u, cyp - ph + 3 * u], [cxp + pw - 3 * u, cyp + ph - 3 * u], [cxp - pw + 3 * u, cyp + ph - 3 * u]], "#3e4352", 0);
+      p.dot(cxp - pw + 8 * u, cyp - ph + 8 * u, 4 * u, "#11131a");
+      // hands over the phone edges: skin dots with an ink ring (ink dots vanished on the dark phone: taipei check 2026-11-28)
+      for (const sd of prop === "phone" ? [-1, 1] : [1]) { p.dot(cxp + sd * pw * 0.95, cyp + 8 * u, 7.4 * u); p.dot(cxp + sd * pw * 0.95, cyp + 8 * u, 5.6 * u, skin); }
+    }
     if (prop === "point") { const dx = Math.sign(hx - a.pts[0][0]) || 1; p.stroke([[hx, hy - 1 * u], [hx + dx * 16 * u, hy - 3 * u]], 3.4 * u, INK); }
     if (prop === "clipboard" || prop === "book") {
       if (prop === "clipboard") {
@@ -1057,7 +1115,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   const Ah = A + headTilt, [cpx, cpy] = rotAbout([300, chin], rad(A), [300, hipY]);
   p.rot = Ah ? [rad(Ah), 300, chin, cpx - 300, cpy - chin] : null;
   const hside = turned && Y >= 65 && Y <= 115; // profile-style hat details (peak to the side)
-  hatBehind(p, o, H, hx0, hc, light, thick, ow, hside);
+  if (!hairFirst) hatBehind(p, o, H, hx0, hc, light, thick, ow, hside);
   const hp = blobPts(hx0, hc, H);
   p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
@@ -1073,6 +1131,16 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     p.inkRing(bpts, ow * 0.8, thick);
     p.stroke([[fx - 8 * u, hc + 50 * u], [fx - 4 * u, hc + 64 * u]], 1.4 * u, mul(o.beard, [0.7, 0.7, 0.7]));
     p.stroke([[fx + 10 * u, hc + 46 * u], [fx + 6 * u, hc + 60 * u]], 1.4 * u, mul(o.beard, [0.7, 0.7, 0.7]));
+  }
+  if (phoneSide) { // phone held out in front of the face (turned): far fingertips, phone (back / edge), near arm + hand
+    const keep = p.rot, { c, pw, k } = phoneSide, ph = 24 * u;
+    p.rot = A ? [rad(A), 300, hipY] : null;
+    const fh = arms[1].pts[2]; p.dot(fh[0], fh[1], 6.4 * u); p.dot(fh[0], fh[1], 4.8 * u, mix(skin, INK, 0.2));
+    p.poly([[c[0] - pw, c[1] - ph], [c[0] + pw, c[1] - ph], [c[0] + pw, c[1] + ph], [c[0] - pw, c[1] + ph]], "#2c2f3a", 2.4 * u);
+    if (k < 0.55) p.poly([[c[0] - pw + 3 * u, c[1] - ph + 3 * u], [c[0] + pw - 3 * u, c[1] - ph + 3 * u], [c[0] + pw - 3 * u, c[1] + ph - 3 * u], [c[0] - pw + 3 * u, c[1] + ph - 3 * u]], "#3e4352", 0);
+    else p.dot(c[0] + pw * 0.1, c[1] - ph + 7 * u, 2.6 * u, "#11131a"); // camera lens on the edge-on back
+    drawArm(arms[0]); const nh = arms[0].pts[2]; p.dot(nh[0], nh[1], 7.4 * u); p.dot(nh[0], nh[1], 5.6 * u, skin);
+    p.rot = keep;
   }
   if ((o.tie || o.badge) && showFront) { // office necktie under the beard + ID badge on a lanyard (drawn over the torso)
     const ty = o.beard ? hc + 74 * u : chin + 0.02 * HH, tb = chin + 0.66 * HH;
@@ -1230,6 +1298,8 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
     far = [S, [(S[0] + hN[0]) / 2 - 4 * u, (S[1] + hN[1]) / 2 - 0.02 * HH], [hN[0] - 6 * u, hN[1] - 0.08 * HH]];
   } else if (rifle) { near = [S, [S[0] - 4 * u, S[1] + 0.42 * HH], B0]; far = mode === "march" ? swingArm(rad(30) * nearFwd) : swingArm(0); }
   else { near = swingArm(rad(-30) * nearFwd); far = mode === "march" ? swingArm(rad(30) * nearFwd) : null; }
+  // long hair back layer behind the torso (2026-11-28; see bodyFront)
+  if (o.hat === "longhair") hatBehind(p, o, H, 300 + 4 * u, hc, light, thick, ow, true);
   if (far) { p.stroke(curve(far[0], far[1], far[2]), 5.2 * u, farArm); p.dot(far[2][0], far[2][1], 5.5 * u); }
   p.gradFill(tp, o.jacket, mul(o.jacket, SH_CLOTH), light);
   p.clip(tp, () => {
@@ -1245,7 +1315,7 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
   p.stroke(curve(near[0], near[1], near[2]), 5.2 * u, armCol); p.dot(near[2][0], near[2][1], 5.5 * u);
   // ---- head ----
   const hx = 300 + 4 * u;
-  hatBehind(p, o, H, hx, hc, light, thick, ow, true);
+  if (o.hat !== "longhair") hatBehind(p, o, H, hx, hc, light, thick, ow, true);
   const hp = blobPts(hx, hc, H);
   p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
